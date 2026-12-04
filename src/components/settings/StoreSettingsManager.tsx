@@ -1,0 +1,567 @@
+'use client';
+
+import { useState, type FormEvent } from 'react';
+import { useRouter } from 'next/navigation';
+import {
+  Store as StoreIcon,
+  Save,
+  CheckCircle2,
+  AlertCircle,
+  Loader2,
+  Receipt,
+  FileText,
+  RotateCcw,
+} from 'lucide-react';
+import type { Store } from '@/types/database';
+
+interface StoreSettingsManagerProps {
+  initialStore: Store;
+  ownerEmail: string;
+}
+
+type PreviewMode = 'receipt' | 'document';
+
+export function StoreSettingsManager({
+  initialStore,
+  ownerEmail,
+}: StoreSettingsManagerProps) {
+  const router = useRouter();
+
+  const [savedStore, setSavedStore] = useState<Store>(initialStore);
+  const [name, setName] = useState(initialStore.name ?? '');
+  const [tagline, setTagline] = useState(initialStore.tagline ?? '');
+  const [address, setAddress] = useState(initialStore.address ?? '');
+  const [phone, setPhone] = useState(initialStore.phone ?? '');
+  const [taxId, setTaxId] = useState(initialStore.tax_id ?? '');
+  const [receiptFooter, setReceiptFooter] = useState(
+    initialStore.receipt_footer ?? 'Terima kasih atas kunjungan Anda!'
+  );
+  const [defaultTaxRate, setDefaultTaxRate] = useState(
+    String(Number(initialStore.default_tax_rate ?? 0))
+  );
+  const [taxInclusive, setTaxInclusive] = useState(Boolean(initialStore.tax_inclusive ?? false));
+  const [serviceChargeRate, setServiceChargeRate] = useState(
+    String(Number(initialStore.service_charge_rate ?? 0))
+  );
+
+  const [previewMode, setPreviewMode] = useState<PreviewMode>('receipt');
+  const [saving, setSaving] = useState(false);
+  const [feedback, setFeedback] = useState<{
+    type: 'success' | 'error';
+    text: string;
+  } | null>(null);
+
+  const hasChanges =
+    name.trim() !== (savedStore.name ?? '').trim() ||
+    tagline.trim() !== (savedStore.tagline ?? '').trim() ||
+    address.trim() !== (savedStore.address ?? '').trim() ||
+    phone.trim() !== (savedStore.phone ?? '').trim() ||
+    taxId.trim() !== (savedStore.tax_id ?? '').trim() ||
+    receiptFooter.trim() !==
+      (savedStore.receipt_footer ?? 'Terima kasih atas kunjungan Anda!').trim() ||
+    Number(defaultTaxRate || 0) !== Number(savedStore.default_tax_rate ?? 0) ||
+    taxInclusive !== Boolean(savedStore.tax_inclusive ?? false) ||
+    Number(serviceChargeRate || 0) !== Number(savedStore.service_charge_rate ?? 0);
+
+  function handleReset() {
+    setName(savedStore.name ?? '');
+    setTagline(savedStore.tagline ?? '');
+    setAddress(savedStore.address ?? '');
+    setPhone(savedStore.phone ?? '');
+    setTaxId(savedStore.tax_id ?? '');
+    setReceiptFooter(savedStore.receipt_footer ?? 'Terima kasih atas kunjungan Anda!');
+    setDefaultTaxRate(String(Number(savedStore.default_tax_rate ?? 0)));
+    setTaxInclusive(Boolean(savedStore.tax_inclusive ?? false));
+    setServiceChargeRate(String(Number(savedStore.service_charge_rate ?? 0)));
+    setFeedback(null);
+  }
+
+  async function handleSubmit(e: FormEvent) {
+    e.preventDefault();
+    setFeedback(null);
+
+    if (!name.trim()) {
+      setFeedback({ type: 'error', text: 'Nama toko wajib diisi.' });
+      return;
+    }
+
+    setSaving(true);
+    try {
+      const res = await fetch('/api/store/settings', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify({
+          store_id: savedStore.id,
+          name: name.trim(),
+          tagline: tagline.trim() || null,
+          address: address.trim() || null,
+          phone: phone.trim() || null,
+          tax_id: taxId.trim() || null,
+          receipt_footer: receiptFooter.trim() || 'Terima kasih atas kunjungan Anda!',
+          default_tax_rate: Math.max(0, Math.min(100, Number(defaultTaxRate) || 0)),
+          tax_inclusive: taxInclusive,
+          service_charge_rate: Math.max(0, Math.min(100, Number(serviceChargeRate) || 0)),
+        }),
+      });
+
+      const json = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        store?: Store;
+        warning?: string;
+        error?: string;
+      };
+
+      if (!res.ok || !json.ok || !json.store) {
+        setFeedback({
+          type: 'error',
+          text: json.error || 'Gagal menyimpan pengaturan toko.',
+        });
+        return;
+      }
+
+      setSavedStore(json.store);
+      setName(json.store.name ?? '');
+      setTagline(json.store.tagline ?? '');
+      setAddress(json.store.address ?? '');
+      setPhone(json.store.phone ?? '');
+      setTaxId(json.store.tax_id ?? '');
+      setReceiptFooter(json.store.receipt_footer ?? 'Terima kasih atas kunjungan Anda!');
+      setDefaultTaxRate(String(Number(json.store.default_tax_rate ?? 0)));
+      setTaxInclusive(Boolean(json.store.tax_inclusive ?? false));
+      setServiceChargeRate(String(Number(json.store.service_charge_rate ?? 0)));
+
+      setFeedback({
+        type: 'success',
+        text:
+          json.warning ||
+          'Identitas merchant & standar cetakan berhasil disimpan. Sidebar dan seluruh cetakan telah diperbarui.',
+      });
+
+      // Segarkan Server Components (termasuk nama toko di DashboardShell sidebar/header) tanpa relogin
+      router.refresh();
+    } catch {
+      setFeedback({
+        type: 'error',
+        text: 'Terjadi gangguan jaringan saat menyimpan pengaturan toko.',
+      });
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const previewName = name.trim() || 'Nama Toko Anda';
+  const previewTagline = tagline.trim();
+  const previewAddress = address.trim();
+  const previewPhone = phone.trim();
+  const previewTaxId = taxId.trim();
+  const previewFooter = receiptFooter.trim() || 'Terima kasih atas kunjungan Anda!';
+
+  return (
+    <div className="space-y-6">
+      {/* Header */}
+      <div>
+        <h1 className="text-2xl font-bold text-slate-900">
+          Pengaturan Toko &amp; Standar Cetakan
+        </h1>
+        <p className="text-sm text-slate-600 mt-0.5">
+          Atur identitas merchant yang tampil di sidebar, struk kasir thermal, kartu stok, bukti
+          produksi, dan laporan cetak A4/PDF.
+        </p>
+      </div>
+
+      {/* Feedback */}
+      {feedback && (
+        <div
+          className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-sm ${
+            feedback.type === 'success'
+              ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+              : 'border-red-200 bg-red-50 text-red-700'
+          }`}
+        >
+          <div className="flex items-center gap-2">
+            {feedback.type === 'success' ? (
+              <CheckCircle2 className="h-4 w-4 shrink-0" />
+            ) : (
+              <AlertCircle className="h-4 w-4 shrink-0" />
+            )}
+            <span>{feedback.text}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setFeedback(null)}
+            className="text-xs font-semibold underline shrink-0"
+          >
+            Tutup
+          </button>
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        {/* Form Identitas Merchant */}
+        <form
+          onSubmit={handleSubmit}
+          className="lg:col-span-7 rounded-2xl bg-white border border-slate-200 shadow-xs overflow-hidden"
+        >
+          <div className="border-b border-slate-100 px-5 py-4 flex items-center gap-2.5">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
+              <StoreIcon className="h-5 w-5" />
+            </div>
+            <div>
+              <h2 className="text-base font-bold text-slate-900">Identitas Merchant</h2>
+              <p className="text-xs text-slate-500">
+                Hanya Owner aktif yang dapat mengubah profil dan kop cetakan toko.
+              </p>
+            </div>
+          </div>
+
+          <div className="p-5 space-y-4">
+            <div>
+              <label
+                htmlFor="store-name"
+                className="block text-xs font-semibold text-slate-700 mb-1"
+              >
+                Nama Toko / Usaha <span className="text-red-500">*</span>
+              </label>
+              <input
+                id="store-name"
+                type="text"
+                required
+                maxLength={120}
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="Contoh: Warsita Coffee & Bakery"
+                className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-medium text-slate-900 focus:border-emerald-500 focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="store-tagline"
+                className="block text-xs font-semibold text-slate-700 mb-1"
+              >
+                Tagline / Jenis Usaha{' '}
+                <span className="font-normal text-slate-400">(opsional)</span>
+              </label>
+              <input
+                id="store-tagline"
+                type="text"
+                maxLength={120}
+                value={tagline}
+                onChange={(e) => setTagline(e.target.value)}
+                placeholder="Contoh: Kopi Rumahan & Kue Fresh Setiap Hari"
+                className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 focus:border-emerald-500 focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="store-address"
+                className="block text-xs font-semibold text-slate-700 mb-1"
+              >
+                Alamat Toko{' '}
+                <span className="font-normal text-slate-400">(opsional)</span>
+              </label>
+              <textarea
+                id="store-address"
+                rows={2}
+                value={address}
+                onChange={(e) => setAddress(e.target.value)}
+                placeholder="Contoh: Jl. Merdeka No. 12, Kel. Sukamaju, Bandung"
+                className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 focus:border-emerald-500 focus:outline-none"
+              />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label
+                  htmlFor="store-phone"
+                  className="block text-xs font-semibold text-slate-700 mb-1"
+                >
+                  No. Telepon / WhatsApp{' '}
+                  <span className="font-normal text-slate-400">(opsional)</span>
+                </label>
+                <input
+                  id="store-phone"
+                  type="text"
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  placeholder="Contoh: 0812-3456-7890"
+                  className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 focus:border-emerald-500 focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="store-tax-id"
+                  className="block text-xs font-semibold text-slate-700 mb-1"
+                >
+                  NPWP / NIB / ID Usaha{' '}
+                  <span className="font-normal text-slate-400">(opsional)</span>
+                </label>
+                <input
+                  id="store-tax-id"
+                  type="text"
+                  value={taxId}
+                  onChange={(e) => setTaxId(e.target.value)}
+                  placeholder="Contoh: NIB 1234567890123"
+                  className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 focus:border-emerald-500 focus:outline-none"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label
+                htmlFor="store-footer"
+                className="block text-xs font-semibold text-slate-700 mb-1"
+              >
+                Catatan Kaki Struk &amp; Dokumen
+              </label>
+              <textarea
+                id="store-footer"
+                rows={2}
+                value={receiptFooter}
+                onChange={(e) => setReceiptFooter(e.target.value)}
+                placeholder="Terima kasih atas kunjungan Anda! Barang yang sudah dibeli tidak dapat ditukar."
+                className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 focus:border-emerald-500 focus:outline-none"
+              />
+            </div>
+
+            {/* Pengaturan Pajak & Service Charge */}
+            <div className="pt-3 border-t border-slate-100 space-y-3">
+              <div>
+                <h3 className="text-sm font-bold text-slate-900">
+                  Pajak (PB1 / PPN) &amp; Service Charge
+                </h3>
+                <p className="text-xs text-slate-500">
+                  Otomatis diterapkan pada perhitungan kasir (/pos) dan rincian struk transaksi.
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label
+                    htmlFor="store-tax-rate"
+                    className="block text-xs font-semibold text-slate-700 mb-1"
+                  >
+                    Tarif Pajak (%)
+                  </label>
+                  <input
+                    id="store-tax-rate"
+                    type="number"
+                    min="0"
+                    max="100"
+                    step="0.5"
+                    value={defaultTaxRate}
+                    onChange={(e) => setDefaultTaxRate(e.target.value)}
+                    placeholder="0"
+                    className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 tabular-nums focus:border-emerald-500 focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="store-service-rate"
+                    className="block text-xs font-semibold text-slate-700 mb-1"
+                  >
+                    Service Charge (%)
+                  </label>
+                  <input
+                    id="store-service-rate"
+                    type="number"
+                    min="0"
+                    max="100"
+                    step="0.5"
+                    value={serviceChargeRate}
+                    onChange={(e) => setServiceChargeRate(e.target.value)}
+                    placeholder="0"
+                    className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-900 tabular-nums focus:border-emerald-500 focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setTaxInclusive(false)}
+                  className={`rounded-xl border px-3 py-2 text-left text-xs transition-colors ${
+                    !taxInclusive
+                      ? 'border-emerald-500 bg-emerald-50 text-emerald-800'
+                      : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                  }`}
+                >
+                  <p className="font-bold">Pajak Eksklusif</p>
+                  <p className="text-[11px] opacity-80">Pajak ditambahkan di atas harga menu</p>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTaxInclusive(true)}
+                  className={`rounded-xl border px-3 py-2 text-left text-xs transition-colors ${
+                    taxInclusive
+                      ? 'border-emerald-500 bg-emerald-50 text-emerald-800'
+                      : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                  }`}
+                >
+                  <p className="font-bold">Pajak Inklusif</p>
+                  <p className="text-[11px] opacity-80">Harga menu sudah termasuk pajak</p>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 bg-slate-50/70 px-5 py-3.5">
+            <button
+              type="button"
+              onClick={handleReset}
+              disabled={!hasChanges || saving}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 disabled:opacity-40"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+              Batal Perubahan
+            </button>
+            <button
+              type="submit"
+              disabled={saving || !name.trim()}
+              className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white shadow-xs hover:bg-emerald-700 disabled:opacity-60 transition-colors"
+            >
+              {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+              {saving ? 'Menyimpan...' : 'Simpan Pengaturan Toko'}
+            </button>
+          </div>
+        </form>
+
+        {/* Live Preview Panel */}
+        <div className="lg:col-span-5 space-y-3">
+          <div className="rounded-2xl bg-white border border-slate-200 shadow-xs overflow-hidden">
+            <div className="border-b border-slate-100 px-4 py-3 flex items-center justify-between gap-2">
+              <span className="text-xs font-bold uppercase tracking-wide text-slate-500">
+                Pratinjau Langsung Cetakan
+              </span>
+              <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-xs">
+                <button
+                  type="button"
+                  onClick={() => setPreviewMode('receipt')}
+                  className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 font-semibold transition-colors ${
+                    previewMode === 'receipt'
+                      ? 'bg-white text-emerald-700 shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  <Receipt className="h-3.5 w-3.5" />
+                  Struk 80mm
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPreviewMode('document')}
+                  className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 font-semibold transition-colors ${
+                    previewMode === 'document'
+                      ? 'bg-white text-emerald-700 shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  <FileText className="h-3.5 w-3.5" />
+                  Dokumen A4
+                </button>
+              </div>
+            </div>
+
+            <div className="p-5 bg-slate-100/70">
+              {previewMode === 'receipt' ? (
+                /* Simulasi Struk Thermal 80mm */
+                <div className="mx-auto max-w-[300px] rounded-xl bg-white border border-slate-200 shadow-sm p-5 text-slate-900 space-y-3">
+                  <div className="text-center border-b border-dashed border-slate-300 pb-3">
+                    <p className="text-base font-bold tracking-tight leading-snug">
+                      {previewName}
+                    </p>
+                    {previewTagline && (
+                      <p className="text-[11px] font-medium text-slate-600 mt-0.5">
+                        {previewTagline}
+                      </p>
+                    )}
+                    {previewAddress && (
+                      <p className="text-[11px] text-slate-600 mt-1">{previewAddress}</p>
+                    )}
+                    {previewPhone && (
+                      <p className="text-[11px] text-slate-600">Telp/WA: {previewPhone}</p>
+                    )}
+                    {previewTaxId && (
+                      <p className="text-[10px] text-slate-500 mt-0.5">{previewTaxId}</p>
+                    )}
+                  </div>
+
+                  <div className="space-y-1 text-[11px] text-slate-600 border-b border-dashed border-slate-300 pb-2.5">
+                    <div className="flex justify-between">
+                      <span>No. Struk</span>
+                      <span className="font-mono font-semibold text-slate-900">
+                        INV-2026-0001
+                      </span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span>Kasir</span>
+                      <span className="truncate max-w-[150px]">{ownerEmail}</span>
+                    </div>
+                  </div>
+
+                  <div className="space-y-1.5 text-[11px] border-b border-dashed border-slate-300 pb-2.5">
+                    <div>
+                      <p className="font-semibold text-slate-900">Es Kopi Susu Gula Aren</p>
+                      <div className="flex justify-between text-slate-600 tabular-nums">
+                        <span>2 x Rp 18.000</span>
+                        <span className="font-semibold text-slate-900">Rp 36.000</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex justify-between text-xs font-bold text-slate-900 tabular-nums">
+                    <span>Total Belanja</span>
+                    <span>Rp 36.000</span>
+                  </div>
+
+                  <p className="text-center text-[11px] text-slate-500 pt-2.5 border-t border-dashed border-slate-300 whitespace-pre-line">
+                    {previewFooter}
+                  </p>
+                </div>
+              ) : (
+                /* Simulasi Kop Surat Dokumen A4 (Laporan / Kartu Stok / Bukti Produksi) */
+                <div className="rounded-xl bg-white border border-slate-200 shadow-sm p-5 text-slate-900 space-y-4">
+                  <div className="border-b-2 border-slate-900 pb-3">
+                    <p className="text-[10px] font-bold uppercase tracking-widest text-slate-500">
+                      BUKTI PRODUKSI / LAPORAN OPERASIONAL
+                    </p>
+                    <h3 className="text-base font-bold text-slate-900 mt-0.5">{previewName}</h3>
+                    {previewTagline && (
+                      <p className="text-xs text-slate-600">{previewTagline}</p>
+                    )}
+                    <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] text-slate-600">
+                      {previewAddress && <span>{previewAddress}</span>}
+                      {previewPhone && <span>Telp/WA: {previewPhone}</span>}
+                      {previewTaxId && <span>{previewTaxId}</span>}
+                    </div>
+                  </div>
+
+                  <div className="rounded-lg border border-slate-200 p-3 text-[11px] text-slate-600 space-y-1">
+                    <div className="flex justify-between tabular-nums">
+                      <span>Contoh Item / Produk</span>
+                      <span className="font-semibold text-slate-900">20 porsi</span>
+                    </div>
+                    <div className="flex justify-between tabular-nums">
+                      <span>Penanggung Jawab</span>
+                      <span className="font-medium text-slate-800 truncate max-w-[160px]">
+                        {ownerEmail}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="border-t border-dashed border-slate-300 pt-2.5 flex items-center justify-between text-[10px] text-slate-500">
+                    <span className="truncate pr-2">{previewFooter}</span>
+                    <span className="shrink-0">Format A4 / PDF</span>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
