@@ -25,22 +25,13 @@ export default async function StockCardPage({
 }: {
   searchParams: Promise<{ product?: string }>;
 }) {
-  const { store, role } = await requireStoreRole(['owner', 'produksi']);
-  const supabase = await createClient();
-  const resolvedParams = await searchParams;
+  const [{ store, role }, resolvedParams, supabase] = await Promise.all([
+    requireStoreRole(['owner', 'produksi']),
+    searchParams,
+    createClient(),
+  ]);
 
-  const { data: productsData } = await supabase
-    .from('products')
-    .select('*')
-    .eq('store_id', store.id)
-    .eq('is_active', true)
-    .order('name', { ascending: true });
-
-  const products = productsData ?? [];
-  const requestedId = resolvedParams.product;
-  const initialProduct =
-    products.find((p) => p.id === requestedId) ?? products[0] ?? null;
-
+  const requestedId = resolvedParams.product?.trim() || null;
   const initialToDate = getWibDateString(0);
   const initialFromDate = getWibDateString(-29);
 
@@ -48,25 +39,69 @@ export default async function StockCardPage({
   let initialRows: StockCardRow[] = [];
   let initialError: string | null = null;
 
-  if (initialProduct) {
-    const { data, error } = await supabase.rpc('get_stock_card', {
-      p_store_id: store.id,
-      p_product_id: initialProduct.id,
-      p_from_date: initialFromDate,
-      p_to_date: initialToDate,
-      p_mutation_type: 'all',
-      p_limit: DEFAULT_PAGE_SIZE,
-      p_offset: 0,
-    });
+  const productsPromise = supabase
+    .from('products')
+    .select('*')
+    .eq('store_id', store.id)
+    .eq('is_active', true)
+    .order('name', { ascending: true });
 
-    if (error) {
+  // Bila parameter ?product sudah ada di URL, jalankan fetch daftar produk & RPC kartu stok secara paralel
+  let productsData: Awaited<typeof productsPromise>['data'] = null;
+  let prefetchedCard: {
+    data: { summary: StockCardSummary; rows: StockCardRow[] } | null;
+    error: { code?: string; message: string } | null;
+  } | null = null;
+
+  if (requestedId) {
+    const [prodRes, cardRes] = await Promise.all([
+      productsPromise,
+      supabase.rpc('get_stock_card', {
+        p_store_id: store.id,
+        p_product_id: requestedId,
+        p_from_date: initialFromDate,
+        p_to_date: initialToDate,
+        p_mutation_type: 'all',
+        p_limit: DEFAULT_PAGE_SIZE,
+        p_offset: 0,
+      }),
+    ]);
+    productsData = prodRes.data;
+    prefetchedCard = {
+      data: cardRes.data as { summary: StockCardSummary; rows: StockCardRow[] } | null,
+      error: cardRes.error,
+    };
+  } else {
+    const prodRes = await productsPromise;
+    productsData = prodRes.data;
+  }
+
+  const products = productsData ?? [];
+  const matchedRequested = requestedId ? products.find((p) => p.id === requestedId) : null;
+  const initialProduct = matchedRequested ?? products[0] ?? null;
+
+  if (initialProduct) {
+    const cardResult =
+      matchedRequested && prefetchedCard
+        ? prefetchedCard
+        : await supabase.rpc('get_stock_card', {
+            p_store_id: store.id,
+            p_product_id: initialProduct.id,
+            p_from_date: initialFromDate,
+            p_to_date: initialToDate,
+            p_mutation_type: 'all',
+            p_limit: DEFAULT_PAGE_SIZE,
+            p_offset: 0,
+          });
+
+    if (cardResult.error) {
       initialError =
-        error.code === 'PGRST202'
+        cardResult.error.code === 'PGRST202'
           ? 'Fungsi database get_stock_card belum tersedia. Silakan jalankan migrasi 008_stock_card_and_opname.sql di Supabase SQL Editor.'
-          : error.message;
-    } else if (data) {
-      initialSummary = data.summary;
-      initialRows = data.rows ?? [];
+          : cardResult.error.message;
+    } else if (cardResult.data) {
+      initialSummary = cardResult.data.summary;
+      initialRows = cardResult.data.rows ?? [];
     }
   }
 

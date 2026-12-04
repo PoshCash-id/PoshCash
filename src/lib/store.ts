@@ -1,3 +1,4 @@
+import { cache } from 'react';
 import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
 import { getDefaultRouteForRole, normalizeRole } from '@/lib/rbac';
@@ -15,11 +16,13 @@ export interface ActiveStoreContext {
 
 /**
  * Mengambil konteks user & toko aktif pada Server Component.
+ * Dibungkus React `cache()` agar pemanggilan bersamaan di layout.tsx dan page.tsx
+ * dalam satu render RSC tidak mengulang query Supabase dua kali.
  * - Belum login -> /login
  * - Belum punya keanggotaan toko -> /onboarding
  * - Punya keanggotaan tapi semua dinonaktifkan (is_active = false) -> /account-disabled
  */
-export async function getActiveStoreContext(): Promise<ActiveStoreContext> {
+export const getActiveStoreContext = cache(async (): Promise<ActiveStoreContext> => {
   const supabase = await createClient();
 
   const {
@@ -30,11 +33,15 @@ export async function getActiveStoreContext(): Promise<ActiveStoreContext> {
     redirect('/login');
   }
 
-  const { data: memberships } = await supabase
-    .from('store_members')
-    .select('store_id, role, is_active, display_name')
-    .eq('user_id', user.id)
-    .order('created_at', { ascending: true });
+  // Ambil daftar keanggotaan & data toko secara paralel (RLS stores otomatis membatasi ke toko milik user)
+  const [{ data: memberships }, { data: stores }] = await Promise.all([
+    supabase
+      .from('store_members')
+      .select('store_id, role, is_active, display_name')
+      .eq('user_id', user.id)
+      .order('created_at', { ascending: true }),
+    supabase.from('stores').select('*'),
+  ]);
 
   if (!memberships || memberships.length === 0) {
     redirect('/onboarding');
@@ -47,11 +54,16 @@ export async function getActiveStoreContext(): Promise<ActiveStoreContext> {
     redirect('/account-disabled');
   }
 
-  const { data: store } = await supabase
-    .from('stores')
-    .select('*')
-    .eq('id', activeMembership.store_id)
-    .single();
+  let store = (stores ?? []).find((s) => s.id === activeMembership.store_id) ?? null;
+
+  if (!store) {
+    const { data: fallbackStore } = await supabase
+      .from('stores')
+      .select('*')
+      .eq('id', activeMembership.store_id)
+      .single();
+    store = fallbackStore ?? null;
+  }
 
   if (!store) {
     redirect('/onboarding');
@@ -71,7 +83,7 @@ export async function getActiveStoreContext(): Promise<ActiveStoreContext> {
     role: canonicalRole,
     displayName,
   };
-}
+});
 
 /**
  * Memastikan Server Component hanya bisa dibuka oleh peran yang diizinkan.

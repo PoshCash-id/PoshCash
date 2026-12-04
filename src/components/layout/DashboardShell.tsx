@@ -27,6 +27,10 @@ import { createClient } from '@/lib/supabase/client';
 import { normalizeRole, ROLE_META } from '@/lib/rbac';
 import { FINANCE_SUBMENU } from '@/components/finance/FinanceSubNav';
 import { OnlineOrderNotifier } from '@/components/online-orders/OnlineOrderNotifier';
+import {
+  NavigationProgressProvider,
+  useNavigationProgress,
+} from '@/components/layout/NavigationProgress';
 import type { CanonicalStoreRole, StoreRole } from '@/types/database';
 
 interface DashboardShellProps {
@@ -139,7 +143,15 @@ const NAV_ITEMS: NavItem[] = [
   },
 ];
 
-export function DashboardShell({
+export function DashboardShell(props: DashboardShellProps) {
+  return (
+    <NavigationProgressProvider>
+      <DashboardShellContent {...props} />
+    </NavigationProgressProvider>
+  );
+}
+
+function DashboardShellContent({
   storeId,
   storeName,
   userEmail,
@@ -148,11 +160,13 @@ export function DashboardShell({
 }: DashboardShellProps) {
   const pathname = usePathname();
   const router = useRouter();
+  const { pendingHref, startNavigation } = useNavigationProgress();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
   const [financeOpen, setFinanceOpen] = useState(pathname.startsWith('/finance'));
   const [incomingOrderCount, setIncomingOrderCount] = useState(0);
 
+  const activePath = pendingHref ?? pathname;
   const canonicalRole = normalizeRole(role);
   const badge = ROLE_META[canonicalRole];
 
@@ -168,9 +182,17 @@ export function DashboardShell({
 
   function isItemActive(href: string): boolean {
     if (href === '/products') {
-      return pathname === '/products';
+      return activePath === '/products';
     }
-    return pathname === href || pathname.startsWith(`${href}/`);
+    return activePath === href || activePath.startsWith(`${href}/`);
+  }
+
+  function isItemPending(href: string): boolean {
+    if (!pendingHref) return false;
+    if (href === '/products') {
+      return pendingHref === '/products';
+    }
+    return pendingHref === href || pendingHref.startsWith(`${href}/`);
   }
 
   async function handleLogout() {
@@ -189,8 +211,9 @@ export function DashboardShell({
     return visibleNavItems.map((item) => {
       const Icon = item.icon;
       const active = isItemActive(item.href);
+      const pending = isItemPending(item.href);
       const hasChildren = Boolean(item.children && item.children.length > 0);
-      const isExpanded = hasChildren && (financeOpen || pathname.startsWith('/finance'));
+      const isExpanded = hasChildren && (financeOpen || activePath.startsWith('/finance'));
 
       if (hasChildren && item.children) {
         return (
@@ -220,19 +243,24 @@ export function DashboardShell({
             {isExpanded && (
               <div className="ml-4 pl-3 border-l border-slate-200 space-y-0.5">
                 {item.children.map((sub) => {
-                  const subActive = pathname === sub.href;
+                  const subActive = activePath === sub.href;
+                  const subPending = pendingHref === sub.href;
                   return (
                     <Link
                       key={sub.href}
                       href={sub.href}
-                      onClick={closeDrawer}
-                      className={`block rounded-lg px-3 py-2 text-xs font-semibold transition-colors ${
+                      onClick={() => {
+                        startNavigation(sub.href);
+                        closeDrawer?.();
+                      }}
+                      className={`flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-xs font-semibold transition-colors ${
                         subActive
                           ? 'bg-emerald-600 text-white'
                           : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
                       }`}
                     >
-                      {sub.label}
+                      <span className="truncate">{sub.label}</span>
+                      {subPending && <Loader2 className="h-3 w-3 shrink-0 animate-spin text-white/90" />}
                     </Link>
                   );
                 })}
@@ -248,7 +276,10 @@ export function DashboardShell({
         <Link
           key={item.href}
           href={item.href}
-          onClick={closeDrawer}
+          onClick={() => {
+            startNavigation(item.href);
+            closeDrawer?.();
+          }}
           className={`flex items-center justify-between gap-2 rounded-xl px-3.5 py-2.5 text-sm font-medium transition-colors ${
             active
               ? 'bg-emerald-50 text-emerald-700'
@@ -259,11 +290,14 @@ export function DashboardShell({
             <Icon className={`h-4 w-4 shrink-0 ${active ? 'text-emerald-600' : 'text-slate-400'}`} />
             <span className="truncate">{item.label}</span>
           </span>
-          {showOrderBadge && (
-            <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-amber-500 px-1.5 text-[11px] font-extrabold text-white tabular-nums">
-              {incomingOrderCount}
-            </span>
-          )}
+          <span className="flex items-center gap-1.5 shrink-0">
+            {pending && <Loader2 className="h-3.5 w-3.5 animate-spin text-emerald-600" />}
+            {showOrderBadge && (
+              <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-amber-500 px-1.5 text-[11px] font-extrabold text-white tabular-nums">
+                {incomingOrderCount}
+              </span>
+            )}
+          </span>
         </Link>
       );
     });
@@ -392,15 +426,21 @@ export function DashboardShell({
           {bottomNavItems.map((item) => {
             const Icon = item.icon;
             const active = isItemActive(item.href);
+            const pending = isItemPending(item.href);
             return (
               <Link
                 key={item.href}
                 href={item.href}
+                onClick={() => startNavigation(item.href)}
                 className={`flex flex-col items-center justify-center gap-0.5 rounded-lg py-1.5 text-[11px] font-medium transition-colors ${
                   active ? 'text-emerald-600' : 'text-slate-500 hover:text-slate-800'
                 }`}
               >
-                <Icon className={`h-5 w-5 ${active ? 'text-emerald-600' : 'text-slate-400'}`} />
+                {pending ? (
+                  <Loader2 className="h-5 w-5 animate-spin text-emerald-600" />
+                ) : (
+                  <Icon className={`h-5 w-5 ${active ? 'text-emerald-600' : 'text-slate-400'}`} />
+                )}
                 <span className="truncate max-w-full px-1">{item.shortLabel}</span>
               </Link>
             );

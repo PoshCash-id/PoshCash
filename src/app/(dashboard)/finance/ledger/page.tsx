@@ -23,16 +23,36 @@ export default async function FinanceLedgerPage() {
   const toDate = getTodayWib();
   const fromDate = `${toDate.slice(0, 8)}01`;
 
-  const { error: seedErr } = await supabase.rpc('seed_default_finance_accounts', {
-    p_store_id: store.id,
-  });
-
-  const { data: accountsData, error: accErr } = await supabase
+  let { data: accountsData, error: accErr } = await supabase
     .from('finance_accounts')
     .select('*')
     .eq('store_id', store.id)
     .eq('is_active', true)
     .order('code', { ascending: true });
+
+  let seedErr: { code?: string; message?: string } | null = null;
+  const needsSeed =
+    !accErr &&
+    (!accountsData ||
+      accountsData.length === 0 ||
+      !accountsData.some((acc) => acc.code === '1000'));
+
+  if (needsSeed) {
+    const { error } = await supabase.rpc('seed_default_finance_accounts', {
+      p_store_id: store.id,
+    });
+    seedErr = error;
+    if (!error) {
+      const refreshed = await supabase
+        .from('finance_accounts')
+        .select('*')
+        .eq('store_id', store.id)
+        .eq('is_active', true)
+        .order('code', { ascending: true });
+      accountsData = refreshed.data;
+      accErr = refreshed.error;
+    }
+  }
 
   const accounts = ((accountsData ?? []) as FinanceAccount[]).filter(
     (acc) => acc.is_postable !== false

@@ -20,12 +20,8 @@ export default async function FinanceJournalsPage() {
   const { store } = await requireStoreRole(['owner']);
   const supabase = await createClient();
 
-  const { error: seedErr } = await supabase.rpc('seed_default_finance_accounts', {
-    p_store_id: store.id,
-  });
-
   const [
-    { data: accounts, error: accErr },
+    accountsRes,
     { data: journals, error: jErr },
     { data: lines, error: lErr },
   ] = await Promise.all([
@@ -48,6 +44,31 @@ export default async function FinanceJournalsPage() {
       .eq('store_id', store.id)
       .order('created_at', { ascending: true }),
   ]);
+
+  let accounts = accountsRes.data;
+  let accErr = accountsRes.error;
+
+  let seedErr: { code?: string; message?: string } | null = null;
+  const needsSeed =
+    !accErr &&
+    (!accounts || accounts.length === 0 || !accounts.some((acc) => acc.code === '1000'));
+
+  if (needsSeed) {
+    const { error } = await supabase.rpc('seed_default_finance_accounts', {
+      p_store_id: store.id,
+    });
+    seedErr = error;
+    if (!error) {
+      const refreshed = await supabase
+        .from('finance_accounts')
+        .select('*')
+        .eq('store_id', store.id)
+        .eq('is_active', true)
+        .order('code', { ascending: true });
+      accounts = refreshed.data;
+      accErr = refreshed.error;
+    }
+  }
 
   const anyErr = seedErr || accErr || jErr || lErr;
   const initialError =

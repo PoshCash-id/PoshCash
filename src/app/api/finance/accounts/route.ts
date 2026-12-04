@@ -33,19 +33,34 @@ export async function GET(request: Request) {
     const auth = await requireApiRole(supabase, storeId, ['owner']);
     if (!auth.ok) return auth.response;
 
-    await supabase.rpc('seed_default_finance_accounts', { p_store_id: storeId });
+    const buildQuery = () => {
+      let query = supabase
+        .from('finance_accounts')
+        .select('*')
+        .eq('store_id', storeId)
+        .order('code', { ascending: true });
 
-    let query = supabase
-      .from('finance_accounts')
-      .select('*')
-      .eq('store_id', storeId)
-      .order('code', { ascending: true });
+      if (!includeInactive) {
+        query = query.eq('is_active', true);
+      }
+      return query;
+    };
 
-    if (!includeInactive) {
-      query = query.eq('is_active', true);
+    let { data, error } = await buildQuery();
+
+    if (
+      !error &&
+      (!data || data.length === 0 || !data.some((acc) => acc.code === '1000'))
+    ) {
+      const { error: seedError } = await supabase.rpc('seed_default_finance_accounts', {
+        p_store_id: storeId,
+      });
+      if (!seedError) {
+        const refreshed = await buildQuery();
+        data = refreshed.data;
+        error = refreshed.error;
+      }
     }
-
-    const { data, error } = await query;
 
     if (error) {
       const msg =
