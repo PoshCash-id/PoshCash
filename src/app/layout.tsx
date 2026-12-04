@@ -2,8 +2,9 @@ import type { Metadata } from 'next';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'POS UMKM — Sistem Kasir, Stok & Keuangan',
-  description: 'Aplikasi web Point of Sale (POS) multi-tenant untuk UMKM kuliner dan retail.',
+  title: 'PoshCash — Sistem Kasir, Stok & Keuangan',
+  description:
+    'PoshCash — Aplikasi web Point of Sale (POS), stok, dan keuangan multi-tenant untuk UMKM kuliner dan retail.',
 };
 
 export default function RootLayout({

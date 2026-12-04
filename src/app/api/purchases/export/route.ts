@@ -114,7 +114,7 @@ export async function GET(request: Request) {
     }
 
     const workbook = new ExcelJS.Workbook();
-    workbook.creator = store?.name ?? 'POS UMKM';
+    workbook.creator = store?.name ?? 'PoshCash';
     workbook.created = new Date();
 
     const sheet = workbook.addWorksheet('Laporan Pembelian', {

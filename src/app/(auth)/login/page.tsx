@@ -78,7 +78,7 @@ export default function LoginPage() {
           <div className="inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-600 text-white shadow-sm mb-3">
             <Store className="h-6 w-6" />
           </div>
-          <h1 className="text-2xl font-bold text-slate-900">Masuk ke POS UMKM</h1>
+          <h1 className="text-2xl font-bold text-slate-900">Masuk ke PoshCash</h1>
           <p className="mt-1 text-sm text-slate-600">
             Kelola kasir, stok, dan laba rugi usaha Anda dalam satu tempat.
           </p>
@@ -154,6 +154,10 @@ export default function LoginPage() {
             <Link href="/register" className="font-semibold text-emerald-600 hover:text-emerald-700">
               Daftar Sekarang
             </Link>
+          </p>
+
+          <p className="mt-5 pt-4 border-t border-slate-100 text-center text-xs text-slate-400">
+            Powered by AlTech05
           </p>
         </div>
       </div>
