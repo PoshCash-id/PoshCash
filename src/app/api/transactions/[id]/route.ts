@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
+import { checkStoreSubscriptionAccess } from '@/lib/api-auth';
 
 export async function GET(
   _request: Request,
@@ -34,6 +35,9 @@ export async function GET(
     if (!transaction) {
       return NextResponse.json({ error: 'Transaksi tidak ditemukan.' }, { status: 404 });
     }
+
+    const subCheck = await checkStoreSubscriptionAccess(supabase, transaction.store_id);
+    if (!subCheck.ok) return subCheck.response;
 
     const { data: items, error: itemsError } = await supabase
       .from('transaction_items')

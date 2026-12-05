@@ -14,6 +14,7 @@ interface UpdateStoreSettingsBody {
   default_tax_rate?: number;
   tax_inclusive?: boolean;
   service_charge_rate?: number;
+  charge_fee_to_customer?: boolean;
 }
 
 export async function GET(request: Request) {
@@ -66,6 +67,8 @@ export async function PATCH(request: Request) {
       typeof body.tax_inclusive === 'boolean' ? body.tax_inclusive : null;
     const serviceChargeRate =
       body.service_charge_rate !== undefined ? Number(body.service_charge_rate) : null;
+    const chargeFeeToCustomer =
+      typeof body.charge_fee_to_customer === 'boolean' ? body.charge_fee_to_customer : null;
 
     if (
       defaultTaxRate !== null &&
@@ -101,7 +104,7 @@ export async function PATCH(request: Request) {
       );
     }
 
-    const { data, error } = await supabase.rpc('update_store_settings', {
+    let { data, error } = await supabase.rpc('update_store_settings', {
       p_store_id: storeId,
       p_name: name,
       p_address: address,
@@ -112,7 +115,26 @@ export async function PATCH(request: Request) {
       p_default_tax_rate: defaultTaxRate,
       p_tax_inclusive: taxInclusive,
       p_service_charge_rate: serviceChargeRate,
+      p_charge_fee_to_customer: chargeFeeToCustomer,
     });
+
+    // Fallback aman bila migrasi 018 (parameter ke-11) belum dijalankan di Supabase
+    if (error?.code === 'PGRST202') {
+      const legacyRes = await supabase.rpc('update_store_settings', {
+        p_store_id: storeId,
+        p_name: name,
+        p_address: address,
+        p_phone: phone,
+        p_receipt_footer: receiptFooter,
+        p_tagline: tagline,
+        p_tax_id: taxId,
+        p_default_tax_rate: defaultTaxRate,
+        p_tax_inclusive: taxInclusive,
+        p_service_charge_rate: serviceChargeRate,
+      });
+      data = legacyRes.data;
+      error = legacyRes.error;
+    }
 
     if (error) {
       // Fallback aman bila migrasi 013 belum dijalankan di Supabase

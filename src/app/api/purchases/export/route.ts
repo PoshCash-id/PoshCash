@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import ExcelJS from 'exceljs';
 import { createClient } from '@/lib/supabase/server';
+import { requireApiRole } from '@/lib/api-auth';
 import type { PurchasePaymentStatus, PurchasePaymentType } from '@/types/database';
 
 export const runtime = 'nodejs';
@@ -60,6 +61,9 @@ export async function GET(request: Request) {
     if (!storeId || !/^\d{4}-\d{2}-\d{2}$/.test(fromDate) || !/^\d{4}-\d{2}-\d{2}$/.test(toDate)) {
       return NextResponse.json({ error: 'Parameter ekspor tidak valid.' }, { status: 400 });
     }
+
+    const auth = await requireApiRole(supabase, storeId, ['owner']);
+    if (!auth.ok) return auth.response;
 
     let query = supabase
       .from('purchases')

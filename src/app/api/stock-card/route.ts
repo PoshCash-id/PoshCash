@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
+import { requireApiRole } from '@/lib/api-auth';
 
 const VALID_TYPES = ['all', 'sale', 'void', 'restock', 'opname', 'initial'];
 
@@ -40,6 +41,9 @@ export async function GET(request: Request) {
         { status: 400 }
       );
     }
+
+    const auth = await requireApiRole(supabase, storeId, ['owner', 'produksi']);
+    if (!auth.ok) return auth.response;
 
     if (!isValidDate(fromDate) || !isValidDate(toDate) || fromDate > toDate) {
       return NextResponse.json({ error: 'Rentang tanggal tidak valid.' }, { status: 400 });

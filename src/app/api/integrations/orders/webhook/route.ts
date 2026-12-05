@@ -1,5 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createClient as createSupabaseClient } from '@supabase/supabase-js';
+import { evaluateStoreAccess } from '@/lib/subscription';
+import { SUBSCRIPTION_LOCKED_ERROR } from '@/lib/api-auth';
 import type { Database, IngestWebhookResult, OnlineOrderItem } from '@/types/database';
 
 interface WebhookOrderBody {
@@ -86,6 +88,25 @@ export async function POST(request: Request) {
     const supabase = createSupabaseClient<Database>(supabaseUrl, supabaseKey, {
       auth: { autoRefreshToken: false, persistSession: false },
     });
+
+    // Jika service role tersedia, pastikan toko masih memiliki langganan/trial aktif sebelum menerima webhook
+    if (process.env.SUPABASE_SERVICE_ROLE_KEY) {
+      const { data: storeRow } = await supabase
+        .from('stores')
+        .select('*')
+        .eq('id', storeId)
+        .maybeSingle();
+
+      if (storeRow) {
+        const access = evaluateStoreAccess(storeRow);
+        if (!access.isValid) {
+          return NextResponse.json(
+            { error: SUBSCRIPTION_LOCKED_ERROR, code: 'SUBSCRIPTION_EXPIRED' },
+            { status: 403 }
+          );
+        }
+      }
+    }
 
     const { data, error } = await supabase.rpc('ingest_online_order_via_webhook', {
       p_store_id: storeId,

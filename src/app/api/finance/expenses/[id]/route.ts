@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
+import { requireApiRole } from '@/lib/api-auth';
 
 interface UpdateExpenseBody {
   store_id?: string;
@@ -38,6 +39,9 @@ export async function PATCH(
     if (!storeId) {
       return NextResponse.json({ error: 'ID toko wajib diisi.' }, { status: 400 });
     }
+
+    const auth = await requireApiRole(supabase, storeId, ['owner']);
+    if (!auth.ok) return auth.response;
     if (!/^\d{4}-\d{2}-\d{2}$/.test(expenseDate)) {
       return NextResponse.json({ error: 'Format tanggal pengeluaran tidak valid.' }, { status: 400 });
     }
@@ -106,6 +110,9 @@ export async function DELETE(
     if (!storeId) {
       return NextResponse.json({ error: 'Parameter store_id wajib diisi.' }, { status: 400 });
     }
+
+    const auth = await requireApiRole(supabase, storeId, ['owner']);
+    if (!auth.ok) return auth.response;
 
     const { error } = await supabase
       .from('expenses')

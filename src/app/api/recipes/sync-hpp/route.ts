@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
+import { requireApiRole } from '@/lib/api-auth';
 
 export async function POST(request: Request) {
   try {
@@ -19,6 +20,9 @@ export async function POST(request: Request) {
     if (!storeId) {
       return NextResponse.json({ error: 'ID toko wajib diisi.' }, { status: 400 });
     }
+
+    const auth = await requireApiRole(supabase, storeId, ['owner', 'produksi']);
+    if (!auth.ok) return auth.response;
 
     const { data, error } = await supabase.rpc('sync_recipe_hpp_for_store', {
       p_store_id: storeId,

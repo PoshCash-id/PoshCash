@@ -2,6 +2,7 @@ import { cache } from 'react';
 import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
 import { getDefaultRouteForRole, normalizeRole } from '@/lib/rbac';
+import { evaluateStoreAccess, type StoreAccessInfo } from '@/lib/subscription';
 import type { CanonicalStoreRole, Store } from '@/types/database';
 
 export interface ActiveStoreContext {
@@ -12,6 +13,7 @@ export interface ActiveStoreContext {
   store: Store;
   role: CanonicalStoreRole;
   displayName: string;
+  access: StoreAccessInfo;
 }
 
 /**
@@ -73,6 +75,7 @@ export const getActiveStoreContext = cache(async (): Promise<ActiveStoreContext>
   const displayName =
     activeMembership.display_name?.trim() ||
     (user.email ? user.email.split('@')[0] : 'Pengguna');
+  const access = evaluateStoreAccess(store);
 
   return {
     user: {
@@ -82,6 +85,7 @@ export const getActiveStoreContext = cache(async (): Promise<ActiveStoreContext>
     store,
     role: canonicalRole,
     displayName,
+    access,
   };
 });
 

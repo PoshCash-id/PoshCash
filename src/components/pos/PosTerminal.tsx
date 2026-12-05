@@ -25,6 +25,7 @@ import {
 } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { formatNumber, formatRupiah } from '@/lib/format';
+import { getCustomerAppFee } from '@/lib/subscription';
 import type {
   CashierShift,
   Category,
@@ -210,7 +211,11 @@ export function PosTerminal({
       : 0
     : Math.round(baseBeforeTax * (taxRate / 100));
 
-  const totalAmount = taxInclusive ? baseBeforeTax : baseBeforeTax + taxAmount;
+  const configuredAppFee = getCustomerAppFee(store);
+  const appFeeAmount = detailedCart.length > 0 ? configuredAppFee : 0;
+
+  const totalAmount =
+    (taxInclusive ? baseBeforeTax : baseBeforeTax + taxAmount) + appFeeAmount;
 
   const amountPaid = paymentMethod === 'cash' ? Number(amountPaidInput) || 0 : totalAmount;
   const changeAmount = paymentMethod === 'cash' ? amountPaid - totalAmount : 0;
@@ -772,6 +777,12 @@ export function PosTerminal({
                 Pajak ({taxRate}%{taxInclusive ? ' - Inklusif' : ''})
               </span>
               <span>{formatRupiah(taxAmount)}</span>
+            </div>
+          )}
+          {appFeeAmount > 0 && (
+            <div className="flex justify-between text-slate-600">
+              <span>Biaya Layanan Aplikasi</span>
+              <span>{formatRupiah(appFeeAmount)}</span>
             </div>
           )}
           <div className="flex justify-between text-sm font-bold text-slate-900 pt-1.5 border-t border-slate-200">

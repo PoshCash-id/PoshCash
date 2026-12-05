@@ -72,8 +72,9 @@ export function TransactionDetailModal({
   }, [transaction.id]);
 
   const totalCogs = items.reduce((acc, item) => acc + Number(item.line_cogs || 0), 0);
+  const appFeeAmount = Number(transaction.app_fee_amount ?? 0);
   const grossProfit =
-    Number(transaction.total_amount) - Number(transaction.tax_amount) - totalCogs;
+    Number(transaction.total_amount) - Number(transaction.tax_amount) - appFeeAmount - totalCogs;
 
   function buildReceiptText(): string {
     const lines: string[] = [];
@@ -101,6 +102,9 @@ export function TransactionDetailModal({
     }
     if (Number(transaction.tax_amount) > 0) {
       lines.push(`Pajak (${transaction.tax_rate}%): ${formatRupiah(transaction.tax_amount)}`);
+    }
+    if (appFeeAmount > 0) {
+      lines.push(`Biaya Layanan Aplikasi: ${formatRupiah(appFeeAmount)}`);
     }
     lines.push(`TOTAL     : ${formatRupiah(transaction.total_amount)}`);
     lines.push(`Bayar     : ${formatRupiah(transaction.amount_paid)}`);
@@ -280,6 +284,12 @@ export function TransactionDetailModal({
                   {transaction.tax_inclusive ? ' - Inklusif' : ''})
                 </span>
                 <span>{formatRupiah(transaction.tax_amount)}</span>
+              </div>
+            )}
+            {appFeeAmount > 0 && (
+              <div className="flex justify-between text-slate-600">
+                <span>Biaya Layanan Aplikasi</span>
+                <span>{formatRupiah(appFeeAmount)}</span>
               </div>
             )}
             <div className="flex justify-between text-sm font-bold text-slate-900 pt-1.5 border-t border-slate-200">

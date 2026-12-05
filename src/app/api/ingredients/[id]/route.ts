@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
+import { requireApiRole } from '@/lib/api-auth';
 
 interface UpdateIngredientBody {
   store_id?: string;
@@ -41,6 +42,9 @@ export async function PATCH(
     if (!storeId) {
       return NextResponse.json({ error: 'ID toko wajib diisi.' }, { status: 400 });
     }
+
+    const auth = await requireApiRole(supabase, storeId, ['owner', 'produksi']);
+    if (!auth.ok) return auth.response;
     if (!name) {
       return NextResponse.json({ error: 'Nama bahan baku wajib diisi.' }, { status: 400 });
     }
@@ -98,6 +102,9 @@ export async function DELETE(
     if (!storeId) {
       return NextResponse.json({ error: 'Parameter store_id wajib diisi.' }, { status: 400 });
     }
+
+    const auth = await requireApiRole(supabase, storeId, ['owner', 'produksi']);
+    if (!auth.ok) return auth.response;
 
     // Soft delete agar riwayat pembelian lama tetap utuh
     const { error } = await supabase

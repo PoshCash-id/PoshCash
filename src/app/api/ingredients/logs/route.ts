@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
+import { requireApiRole } from '@/lib/api-auth';
 
 export async function GET(request: Request) {
   try {
@@ -21,6 +22,9 @@ export async function GET(request: Request) {
     if (!storeId) {
       return NextResponse.json({ error: 'Parameter store_id wajib diisi.' }, { status: 400 });
     }
+
+    const auth = await requireApiRole(supabase, storeId, ['owner', 'produksi']);
+    if (!auth.ok) return auth.response;
 
     let query = supabase
       .from('ingredient_stock_logs')

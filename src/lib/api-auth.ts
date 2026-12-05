@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { normalizeRole } from '@/lib/rbac';
+import { evaluateStoreAccess, type StoreAccessInfo } from '@/lib/subscription';
 import type { CanonicalStoreRole } from '@/types/database';
 
 type SupabaseServerClient = Awaited<ReturnType<typeof createClient>>;
@@ -11,15 +12,61 @@ export type ApiAuthResult =
       userId: string;
       userEmail: string;
       role: CanonicalStoreRole;
+      access: StoreAccessInfo;
     }
   | {
       ok: false;
       response: NextResponse;
     };
 
+export const SUBSCRIPTION_LOCKED_ERROR =
+  'Akses toko terkunci: masa trial 14 hari atau langganan telah berakhir. Silakan hubungi admin PoshCash untuk aktivasi atau perpanjangan.';
+
+/**
+ * Mengecek apakah langganan / masa trial toko masih aktif di sisi server API.
+ * Digunakan oleh requireApiRole dan endpoint yang memakai storeId dari record turunan.
+ */
+export async function checkStoreSubscriptionAccess(
+  supabase: SupabaseServerClient,
+  storeId: string
+): Promise<{ ok: true; access: StoreAccessInfo } | { ok: false; response: NextResponse }> {
+  const { data: storeRow, error: storeErr } = await supabase
+    .from('stores')
+    .select('*')
+    .eq('id', storeId)
+    .maybeSingle();
+
+  if (storeErr || !storeRow) {
+    return {
+      ok: false,
+      response: NextResponse.json(
+        { error: 'Data toko tidak ditemukan atau Anda tidak memiliki akses.', code: 'FORBIDDEN' },
+        { status: 403 }
+      ),
+    };
+  }
+
+  const access = evaluateStoreAccess(storeRow);
+  if (!access.isValid) {
+    return {
+      ok: false,
+      response: NextResponse.json(
+        {
+          error: SUBSCRIPTION_LOCKED_ERROR,
+          code: 'SUBSCRIPTION_EXPIRED',
+          lock_reason: access.lockReason,
+        },
+        { status: 403 }
+      ),
+    };
+  }
+
+  return { ok: true, access };
+}
+
 /**
  * Memvalidasi autentikasi user, status aktif keanggotaan pada store_id,
- * serta mencocokkan peran terhadap allowedRoles di sisi server API.
+ * kecocokan peran terhadap allowedRoles, serta validitas masa trial / langganan toko.
  */
 export async function requireApiRole(
   supabase: SupabaseServerClient,
@@ -51,12 +98,19 @@ export async function requireApiRole(
     };
   }
 
-  const { data: membership, error: memberErr } = await supabase
-    .from('store_members')
-    .select('role, is_active')
-    .eq('store_id', storeId)
-    .eq('user_id', user.id)
-    .maybeSingle();
+  // Ambil keanggotaan & profil langganan toko secara paralel agar tanpa latency tambahan
+  const [
+    { data: membership, error: memberErr },
+    { data: storeRow, error: storeErr },
+  ] = await Promise.all([
+    supabase
+      .from('store_members')
+      .select('role, is_active')
+      .eq('store_id', storeId)
+      .eq('user_id', user.id)
+      .maybeSingle(),
+    supabase.from('stores').select('*').eq('id', storeId).maybeSingle(),
+  ]);
 
   if (memberErr) {
     return {
@@ -100,10 +154,36 @@ export async function requireApiRole(
     };
   }
 
+  if (storeErr || !storeRow) {
+    return {
+      ok: false,
+      response: NextResponse.json(
+        { error: 'Data toko tidak ditemukan.' },
+        { status: 404 }
+      ),
+    };
+  }
+
+  const access = evaluateStoreAccess(storeRow);
+  if (!access.isValid) {
+    return {
+      ok: false,
+      response: NextResponse.json(
+        {
+          error: SUBSCRIPTION_LOCKED_ERROR,
+          code: 'SUBSCRIPTION_EXPIRED',
+          lock_reason: access.lockReason,
+        },
+        { status: 403 }
+      ),
+    };
+  }
+
   return {
     ok: true,
     userId: user.id,
     userEmail: user.email ?? '',
     role: canonicalRole,
+    access,
   };
 }

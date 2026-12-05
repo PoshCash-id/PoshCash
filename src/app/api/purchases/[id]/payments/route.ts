@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
+import { requireApiRole } from '@/lib/api-auth';
 import type { PaymentMethod } from '@/types/database';
 
 interface PaymentBody {
@@ -37,6 +38,9 @@ export async function POST(
     if (!storeId) {
       return NextResponse.json({ error: 'ID toko wajib diisi.' }, { status: 400 });
     }
+
+    const auth = await requireApiRole(supabase, storeId, ['owner']);
+    if (!auth.ok) return auth.response;
     if (!Number.isFinite(amount) || amount <= 0) {
       return NextResponse.json({ error: 'Nominal pembayaran harus lebih dari Rp0.' }, { status: 400 });
     }

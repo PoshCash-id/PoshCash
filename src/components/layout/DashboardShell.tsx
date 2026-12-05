@@ -27,10 +27,12 @@ import { createClient } from '@/lib/supabase/client';
 import { normalizeRole, ROLE_META } from '@/lib/rbac';
 import { FINANCE_SUBMENU } from '@/components/finance/FinanceSubNav';
 import { OnlineOrderNotifier } from '@/components/online-orders/OnlineOrderNotifier';
+import { SubscriptionBanner } from '@/components/subscription/SubscriptionBanner';
 import {
   NavigationProgressProvider,
   useNavigationProgress,
 } from '@/components/layout/NavigationProgress';
+import type { StoreAccessInfo } from '@/lib/subscription';
 import type { CanonicalStoreRole, StoreRole } from '@/types/database';
 
 interface DashboardShellProps {
@@ -38,6 +40,7 @@ interface DashboardShellProps {
   storeName: string;
   userEmail: string;
   role: StoreRole;
+  access: StoreAccessInfo;
   children: ReactNode;
 }
 
@@ -156,6 +159,7 @@ function DashboardShellContent({
   storeName,
   userEmail,
   role,
+  access,
   children,
 }: DashboardShellProps) {
   const pathname = usePathname();
@@ -411,6 +415,13 @@ function DashboardShellContent({
       {/* Main Content Area */}
       <main className="flex-1 min-w-0 lg:pl-64 pb-20 lg:pb-8 print:pl-0 print:pb-0">
         <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 py-6 print:max-w-none print:p-0">
+          <SubscriptionBanner
+            storeId={storeId}
+            storeName={storeName}
+            userEmail={userEmail}
+            role={canonicalRole}
+            access={access}
+          />
           <OnlineOrderNotifier
             storeId={storeId}
             role={canonicalRole}

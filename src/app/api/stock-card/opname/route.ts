@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
+import { requireApiRole } from '@/lib/api-auth';
 import type { StockAdjustmentMode } from '@/types/database';
 
 interface OpnameBody {
@@ -39,6 +40,9 @@ export async function POST(request: Request) {
     if (!storeId || !productId) {
       return NextResponse.json({ error: 'ID toko dan produk wajib diisi.' }, { status: 400 });
     }
+
+    const auth = await requireApiRole(supabase, storeId, ['owner', 'produksi']);
+    if (!auth.ok) return auth.response;
 
     if (!mode || !VALID_MODES.includes(mode)) {
       return NextResponse.json({ error: 'Mode penyesuaian stok tidak valid.' }, { status: 400 });

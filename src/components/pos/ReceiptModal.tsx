@@ -19,7 +19,9 @@ const PAYMENT_LABEL: Record<PaymentMethod, string> = {
 
 export function ReceiptModal({ store, cashierEmail, receipt, onClose }: ReceiptModalProps) {
   const totalCogs = receipt.items.reduce((acc, item) => acc + Number(item.line_cogs || 0), 0);
-  const grossProfit = Number(receipt.total_amount) - Number(receipt.tax_amount) - totalCogs;
+  const appFeeAmount = Number(receipt.app_fee_amount ?? 0);
+  const grossProfit =
+    Number(receipt.total_amount) - Number(receipt.tax_amount) - appFeeAmount - totalCogs;
 
   function handlePrint() {
     window.print();
@@ -131,6 +133,12 @@ export function ReceiptModal({ store, cashierEmail, receipt, onClose }: ReceiptM
                   Pajak ({receipt.tax_rate}%{receipt.tax_inclusive ? ' - Inklusif' : ''})
                 </span>
                 <span>{formatRupiah(receipt.tax_amount)}</span>
+              </div>
+            )}
+            {appFeeAmount > 0 && (
+              <div className="flex justify-between text-slate-600">
+                <span>Biaya Layanan Aplikasi</span>
+                <span>{formatRupiah(appFeeAmount)}</span>
               </div>
             )}
             <div className="flex justify-between text-sm font-bold text-slate-900 pt-1.5 border-t border-slate-200">

@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
+import { requireApiRole } from '@/lib/api-auth';
 
 interface VoidPurchaseBody {
   store_id?: string;
@@ -30,6 +31,9 @@ export async function POST(
     if (!storeId) {
       return NextResponse.json({ error: 'ID toko wajib diisi.' }, { status: 400 });
     }
+
+    const auth = await requireApiRole(supabase, storeId, ['owner']);
+    if (!auth.ok) return auth.response;
     if (voidReason.length < 3) {
       return NextResponse.json(
         { error: 'Alasan void pembelian wajib diisi minimal 3 karakter.' },

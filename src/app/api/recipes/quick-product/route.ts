@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
+import { requireApiRole } from '@/lib/api-auth';
 
 interface QuickProductBody {
   store_id?: string;
@@ -33,6 +34,9 @@ export async function POST(request: Request) {
     if (!storeId) {
       return NextResponse.json({ error: 'ID toko wajib diisi.' }, { status: 400 });
     }
+
+    const auth = await requireApiRole(supabase, storeId, ['owner', 'produksi']);
+    if (!auth.ok) return auth.response;
     if (!name) {
       return NextResponse.json({ error: 'Nama menu wajib diisi.' }, { status: 400 });
     }

@@ -11,12 +11,25 @@ import {
   Receipt,
   FileText,
   RotateCcw,
+  Crown,
+  MessageCircle,
+  Copy,
+  Check,
+  Calculator,
 } from 'lucide-react';
-import type { Store } from '@/types/database';
+import { formatDateID, formatNumber, formatRupiah } from '@/lib/format';
+import {
+  buildWhatsAppActivationUrl,
+  getPlanDisplayName,
+  type StoreAccessInfo,
+} from '@/lib/subscription';
+import type { Store, StoreBillingSummary } from '@/types/database';
 
 interface StoreSettingsManagerProps {
   initialStore: Store;
   ownerEmail: string;
+  access: StoreAccessInfo;
+  billingSummary: StoreBillingSummary;
 }
 
 type PreviewMode = 'receipt' | 'document';
@@ -24,6 +37,8 @@ type PreviewMode = 'receipt' | 'document';
 export function StoreSettingsManager({
   initialStore,
   ownerEmail,
+  access,
+  billingSummary,
 }: StoreSettingsManagerProps) {
   const router = useRouter();
 
@@ -43,6 +58,13 @@ export function StoreSettingsManager({
   const [serviceChargeRate, setServiceChargeRate] = useState(
     String(Number(initialStore.service_charge_rate ?? 0))
   );
+  const [chargeFeeToCustomer, setChargeFeeToCustomer] = useState(
+    Boolean(initialStore.charge_fee_to_customer ?? false)
+  );
+  const [copiedStoreId, setCopiedStoreId] = useState(false);
+
+  const isPerTxPlan = access.planType === 'per_tx';
+  const perTxFee = access.perTxFee;
 
   const [previewMode, setPreviewMode] = useState<PreviewMode>('receipt');
   const [saving, setSaving] = useState(false);
@@ -61,7 +83,8 @@ export function StoreSettingsManager({
       (savedStore.receipt_footer ?? 'Terima kasih atas kunjungan Anda!').trim() ||
     Number(defaultTaxRate || 0) !== Number(savedStore.default_tax_rate ?? 0) ||
     taxInclusive !== Boolean(savedStore.tax_inclusive ?? false) ||
-    Number(serviceChargeRate || 0) !== Number(savedStore.service_charge_rate ?? 0);
+    Number(serviceChargeRate || 0) !== Number(savedStore.service_charge_rate ?? 0) ||
+    chargeFeeToCustomer !== Boolean(savedStore.charge_fee_to_customer ?? false);
 
   function handleReset() {
     setName(savedStore.name ?? '');
@@ -73,7 +96,18 @@ export function StoreSettingsManager({
     setDefaultTaxRate(String(Number(savedStore.default_tax_rate ?? 0)));
     setTaxInclusive(Boolean(savedStore.tax_inclusive ?? false));
     setServiceChargeRate(String(Number(savedStore.service_charge_rate ?? 0)));
+    setChargeFeeToCustomer(Boolean(savedStore.charge_fee_to_customer ?? false));
     setFeedback(null);
+  }
+
+  async function handleCopyStoreId() {
+    try {
+      await navigator.clipboard.writeText(savedStore.id);
+      setCopiedStoreId(true);
+      setTimeout(() => setCopiedStoreId(false), 2000);
+    } catch {
+      // Abaikan bila clipboard dibatasi browser
+    }
   }
 
   async function handleSubmit(e: FormEvent) {
@@ -102,6 +136,7 @@ export function StoreSettingsManager({
           default_tax_rate: Math.max(0, Math.min(100, Number(defaultTaxRate) || 0)),
           tax_inclusive: taxInclusive,
           service_charge_rate: Math.max(0, Math.min(100, Number(serviceChargeRate) || 0)),
+          ...(isPerTxPlan ? { charge_fee_to_customer: chargeFeeToCustomer } : {}),
         }),
       });
 
@@ -130,6 +165,7 @@ export function StoreSettingsManager({
       setDefaultTaxRate(String(Number(json.store.default_tax_rate ?? 0)));
       setTaxInclusive(Boolean(json.store.tax_inclusive ?? false));
       setServiceChargeRate(String(Number(json.store.service_charge_rate ?? 0)));
+      setChargeFeeToCustomer(Boolean(json.store.charge_fee_to_customer ?? false));
 
       setFeedback({
         type: 'success',
@@ -156,6 +192,22 @@ export function StoreSettingsManager({
   const previewPhone = phone.trim();
   const previewTaxId = taxId.trim();
   const previewFooter = receiptFooter.trim() || 'Terima kasih atas kunjungan Anda!';
+  const previewAppFee = isPerTxPlan && chargeFeeToCustomer && perTxFee > 0 ? perTxFee : 0;
+  const previewSampleTotal = 36000 + previewAppFee;
+
+  const planLabel = getPlanDisplayName(access.planType, access.perTxFee);
+  const expiryText =
+    access.expiresAt
+      ? `${formatDateID(access.expiresAt.slice(0, 10))}${
+          access.remainingDays !== null ? ` (tersisa ${access.remainingDays} hari)` : ''
+        }`
+      : 'Aktif Berkelanjutan';
+  const whatsappUrl = buildWhatsAppActivationUrl({
+    storeName: savedStore.name,
+    storeId: savedStore.id,
+    userEmail: ownerEmail,
+    selectedPlanLabel: `Upgrade / Perpanjangan (${planLabel})`,
+  });
 
   return (
     <div className="space-y-6">
@@ -169,6 +221,111 @@ export function StoreSettingsManager({
           produksi, dan laporan cetak A4/PDF.
         </p>
       </div>
+
+      {/* Ringkasan Paket & Langganan PoshCash */}
+      <section
+        id="paket-langganan"
+        className="rounded-2xl bg-white border border-slate-200 shadow-xs overflow-hidden"
+      >
+        <div className="px-5 py-4 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
+              <Crown className="h-5 w-5" />
+            </div>
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-base font-bold text-slate-900">Paket &amp; Langganan</h2>
+                <span
+                  className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                    access.effectiveStatus === 'trial'
+                      ? 'bg-amber-100 text-amber-800'
+                      : 'bg-emerald-100 text-emerald-800'
+                  }`}
+                >
+                  {access.effectiveStatus === 'trial' ? 'Masa Trial' : 'Aktif'}
+                </span>
+              </div>
+              <p className="text-xs text-slate-500 mt-0.5">
+                {planLabel} &bull; Masa berlaku: <span className="font-semibold text-slate-700">{expiryText}</span>
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={handleCopyStoreId}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+              title={`ID Toko: ${savedStore.id}`}
+            >
+              {copiedStoreId ? (
+                <Check className="h-3.5 w-3.5 text-emerald-600" />
+              ) : (
+                <Copy className="h-3.5 w-3.5 text-slate-500" />
+              )}
+              {copiedStoreId ? 'ID Disalin' : 'Salin ID Toko'}
+            </button>
+            <a
+              href={whatsappUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-emerald-700 transition-colors"
+            >
+              <MessageCircle className="h-3.5 w-3.5" />
+              Hubungi Admin / Upgrade
+            </a>
+          </div>
+        </div>
+
+        {/* Ringkasan Khusus Paket Per Transaksi (per_tx) */}
+        {isPerTxPlan && (
+          <div className="p-5 bg-emerald-50/40 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-emerald-900">
+                <Calculator className="h-4 w-4 text-emerald-600 shrink-0" />
+                <p className="text-xs font-bold">
+                  Tarif Paket Per Transaksi: {formatRupiah(perTxFee)} / transaksi sukses
+                </p>
+              </div>
+              <span className="text-[11px] font-medium text-slate-600">
+                Periode rekap: {formatDateID(billingSummary.period_from)} s/d{' '}
+                {formatDateID(billingSummary.period_to)}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="rounded-xl bg-white border border-slate-200 px-4 py-3">
+                <p className="text-[11px] font-medium text-slate-500">Transaksi Sukses Periode Ini</p>
+                <p className="mt-1 text-lg font-extrabold text-slate-900 tabular-nums">
+                  {formatNumber(billingSummary.completed_tx_count)}{' '}
+                  <span className="text-xs font-semibold text-slate-500">transaksi</span>
+                </p>
+              </div>
+              <div className="rounded-xl bg-white border border-slate-200 px-4 py-3">
+                <p className="text-[11px] font-medium text-slate-500">
+                  Estimasi Tagihan ({formatNumber(billingSummary.completed_tx_count)} &times;{' '}
+                  {formatRupiah(perTxFee)})
+                </p>
+                <p className="mt-1 text-lg font-extrabold text-emerald-700 tabular-nums">
+                  {formatRupiah(billingSummary.estimated_bill_amount)}
+                </p>
+              </div>
+              <div className="rounded-xl bg-white border border-slate-200 px-4 py-3">
+                <p className="text-[11px] font-medium text-slate-500">Pembebanan Biaya Saat Ini</p>
+                <p className="mt-1 text-xs font-bold text-slate-900">
+                  {savedStore.charge_fee_to_customer
+                    ? 'Ditambahkan ke struk pembeli'
+                    : 'Ditanggung pemilik usaha'}
+                </p>
+                <p className="mt-0.5 text-[11px] text-slate-500 tabular-nums">
+                  Struk pembeli: {formatRupiah(billingSummary.customer_charged_fee_total)} &bull;
+                  Usaha: {formatRupiah(billingSummary.merchant_absorbed_fee_total)}
+                </p>
+              </div>
+            </div>
+          </div>
+        )}
+      </section>
 
       {/* Feedback */}
       {feedback && (
@@ -407,6 +564,53 @@ export function StoreSettingsManager({
                 </button>
               </div>
             </div>
+
+            {/* Opsi Pembebanan Biaya Layanan Aplikasi (Khusus Paket Per Transaksi) */}
+            {isPerTxPlan && (
+              <div className="pt-3 border-t border-slate-100 space-y-2.5">
+                <div>
+                  <h3 className="text-sm font-bold text-slate-900">
+                    Biaya Layanan Aplikasi ({formatRupiah(perTxFee)} / Transaksi)
+                  </h3>
+                  <p className="text-xs text-slate-500">
+                    Pilih apakah biaya layanan per transaksi ditambahkan ke struk pembeli atau
+                    ditanggung pemilik usaha pada rekap tagihan bulanan.
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setChargeFeeToCustomer(false)}
+                    className={`rounded-xl border px-3 py-2.5 text-left text-xs transition-colors ${
+                      !chargeFeeToCustomer
+                        ? 'border-emerald-500 bg-emerald-50 text-emerald-800'
+                        : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                    }`}
+                  >
+                    <p className="font-bold">Ditanggung Pemilik Usaha</p>
+                    <p className="text-[11px] opacity-80">
+                      Tidak muncul di struk pembeli; direkap di tagihan bulanan.
+                    </p>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setChargeFeeToCustomer(true)}
+                    className={`rounded-xl border px-3 py-2.5 text-left text-xs transition-colors ${
+                      chargeFeeToCustomer
+                        ? 'border-emerald-500 bg-emerald-50 text-emerald-800'
+                        : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                    }`}
+                  >
+                    <p className="font-bold">Tambahkan ke Struk Pembeli</p>
+                    <p className="text-[11px] opacity-80">
+                      Otomatis tambah &ldquo;Biaya Layanan Aplikasi&rdquo; {formatRupiah(perTxFee)} di
+                      kasir &amp; struk.
+                    </p>
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 bg-slate-50/70 px-5 py-3.5">
@@ -512,9 +716,16 @@ export function StoreSettingsManager({
                     </div>
                   </div>
 
+                  {previewAppFee > 0 && (
+                    <div className="flex justify-between text-[11px] text-slate-600 tabular-nums">
+                      <span>Biaya Layanan Aplikasi</span>
+                      <span>{formatRupiah(previewAppFee)}</span>
+                    </div>
+                  )}
+
                   <div className="flex justify-between text-xs font-bold text-slate-900 tabular-nums">
                     <span>Total Belanja</span>
-                    <span>Rp 36.000</span>
+                    <span>{formatRupiah(previewSampleTotal)}</span>
                   </div>
 
                   <p className="text-center text-[11px] text-slate-500 pt-2.5 border-t border-dashed border-slate-300 whitespace-pre-line">

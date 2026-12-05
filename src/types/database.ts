@@ -17,6 +17,9 @@ export type IngredientLogReferenceType =
   | 'recipe_usage'
   | 'adjustment';
 
+export type StorePlanType = 'trial' | 'monthly' | 'yearly' | 'per_tx';
+export type SubscriptionStatus = 'trial' | 'active' | 'expired' | 'suspended';
+
 export type Store = {
   id: string;
   name: string;
@@ -29,8 +32,30 @@ export type Store = {
   tagline?: string | null;
   tax_id?: string | null;
   webhook_secret?: string | null;
+  plan_type?: StorePlanType;
+  subscription_status?: SubscriptionStatus;
+  trial_ends_at?: string;
+  subscription_ends_at?: string | null;
+  per_tx_fee?: number;
+  charge_fee_to_customer?: boolean;
   created_at: string;
   updated_at: string;
+};
+
+export type StoreBillingSummary = {
+  store_id: string;
+  plan_type: StorePlanType;
+  subscription_status: SubscriptionStatus;
+  trial_ends_at: string | null;
+  subscription_ends_at: string | null;
+  per_tx_fee: number;
+  charge_fee_to_customer: boolean;
+  period_from: string;
+  period_to: string;
+  completed_tx_count: number;
+  estimated_bill_amount: number;
+  customer_charged_fee_total: number;
+  merchant_absorbed_fee_total: number;
 };
 
 export type StoreMember = {
@@ -96,6 +121,7 @@ export type Transaction = {
   tax_rate: number;
   tax_inclusive?: boolean;
   tax_amount: number;
+  app_fee_amount?: number;
   total_amount: number;
   payment_method: PaymentMethod;
   amount_paid: number;
@@ -684,6 +710,7 @@ export type CheckoutReceiptResult = {
   tax_rate: number;
   tax_inclusive?: boolean;
   tax_amount: number;
+  app_fee_amount?: number;
   total_amount: number;
   payment_method: PaymentMethod;
   amount_paid: number;
@@ -723,6 +750,7 @@ export type Database = {
           receipt_footer?: string | null;
           tagline?: string | null;
           tax_id?: string | null;
+          charge_fee_to_customer?: boolean;
         };
         Relationships: [];
       };
@@ -1301,6 +1329,7 @@ export type Database = {
           p_default_tax_rate?: number | null;
           p_tax_inclusive?: boolean | null;
           p_service_charge_rate?: number | null;
+          p_charge_fee_to_customer?: boolean | null;
         };
         Returns: Store;
       };
@@ -1487,6 +1516,18 @@ export type Database = {
       is_store_member: {
         Args: { p_store_id: string };
         Returns: boolean;
+      };
+      is_store_subscription_active: {
+        Args: { p_store_id: string };
+        Returns: boolean;
+      };
+      get_store_billing_summary: {
+        Args: {
+          p_store_id: string;
+          p_from_date?: string | null;
+          p_to_date?: string | null;
+        };
+        Returns: StoreBillingSummary;
       };
     };
     Enums: {

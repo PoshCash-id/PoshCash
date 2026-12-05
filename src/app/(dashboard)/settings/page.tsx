@@ -1,8 +1,22 @@
 import { requireStoreRole } from '@/lib/store';
+import { createClient } from '@/lib/supabase/server';
+import { fetchStoreBillingSummary } from '@/lib/subscription-server';
 import { StoreSettingsManager } from '@/components/settings/StoreSettingsManager';
 
 export default async function SettingsPage() {
-  const { store, user } = await requireStoreRole(['owner']);
+  const [{ store, user, access }, supabase] = await Promise.all([
+    requireStoreRole(['owner']),
+    createClient(),
+  ]);
 
-  return <StoreSettingsManager initialStore={store} ownerEmail={user.email} />;
+  const billingSummary = await fetchStoreBillingSummary(supabase, store);
+
+  return (
+    <StoreSettingsManager
+      initialStore={store}
+      ownerEmail={user.email}
+      access={access}
+      billingSummary={billingSummary}
+    />
+  );
 }

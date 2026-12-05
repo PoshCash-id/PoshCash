@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import ExcelJS from 'exceljs';
 import { createClient } from '@/lib/supabase/server';
+import { requireApiRole } from '@/lib/api-auth';
 import { formatDateTimeWIB } from '@/lib/format';
 import type { StockCardActivityType } from '@/types/database';
 
@@ -65,6 +66,9 @@ export async function GET(request: Request) {
     ) {
       return NextResponse.json({ error: 'Parameter ekspor kartu stok tidak valid.' }, { status: 400 });
     }
+
+    const auth = await requireApiRole(supabase, storeId, ['owner', 'produksi']);
+    if (!auth.ok) return auth.response;
 
     const [{ data: store }, { data: card, error: rpcError }] = await Promise.all([
       supabase.from('stores').select('name').eq('id', storeId).single(),

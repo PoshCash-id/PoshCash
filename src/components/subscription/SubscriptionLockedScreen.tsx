@@ -1,0 +1,333 @@
+'use client';
+
+import { useState } from 'react';
+import {
+  Lock,
+  CheckCircle2,
+  MessageCircle,
+  LogOut,
+  Loader2,
+  Copy,
+  Check,
+  Store as StoreIcon,
+  CalendarClock,
+  Sparkles,
+} from 'lucide-react';
+import { createClient } from '@/lib/supabase/client';
+import { formatDateTimeWIB } from '@/lib/format';
+import { ROLE_META } from '@/lib/rbac';
+import {
+  COMMERCIAL_PLANS,
+  buildWhatsAppActivationUrl,
+  type StoreAccessInfo,
+} from '@/lib/subscription';
+import type { CanonicalStoreRole, Store } from '@/types/database';
+
+interface SubscriptionLockedScreenProps {
+  store: Store;
+  userEmail: string;
+  role: CanonicalStoreRole;
+  access: StoreAccessInfo;
+}
+
+export function SubscriptionLockedScreen({
+  store,
+  userEmail,
+  role,
+  access,
+}: SubscriptionLockedScreenProps) {
+  const [selectedPlan, setSelectedPlan] = useState<'monthly' | 'yearly' | 'per_tx'>('yearly');
+  const [perTxTier, setPerTxTier] = useState<500 | 1000>(500);
+  const [copiedId, setCopiedId] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
+
+  const badge = ROLE_META[role];
+
+  const selectedPlanLabel =
+    selectedPlan === 'monthly'
+      ? 'Paket Bulanan'
+      : selectedPlan === 'yearly'
+        ? 'Paket Tahunan (Paling Hemat)'
+        : `Paket Per Transaksi (Rp${perTxTier.toLocaleString('id-ID')}/transaksi)`;
+
+  const whatsappUrl = buildWhatsAppActivationUrl({
+    storeName: store.name,
+    storeId: store.id,
+    userEmail,
+    selectedPlanLabel,
+  });
+
+  const headline =
+    access.lockReason === 'suspended'
+      ? 'Akses Toko Sementara Ditangguhkan'
+      : 'Masa Trial / Langganan Telah Berakhir';
+
+  const description =
+    access.lockReason === 'suspended'
+      ? 'Akses operasional toko Anda saat ini sedang ditangguhkan. Silakan hubungi tim admin PoshCash untuk verifikasi dan pengaktifan kembali.'
+      : 'Seluruh data transaksi, produk, stok, dan laporan keuangan Anda tetap tersimpan dengan aman. Pilih paket di bawah ini dan hubungi admin via WhatsApp untuk mengaktifkan kembali akses penuh.';
+
+  async function handleCopyStoreId() {
+    try {
+      await navigator.clipboard.writeText(store.id);
+      setCopiedId(true);
+      setTimeout(() => setCopiedId(false), 2000);
+    } catch {
+      // Abaikan bila clipboard dibatasi browser
+    }
+  }
+
+  async function handleLogout() {
+    setLoggingOut(true);
+    try {
+      const supabase = createClient();
+      await supabase.auth.signOut();
+      window.location.assign('/login');
+    } finally {
+      setLoggingOut(false);
+    }
+  }
+
+  return (
+    <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center px-4 py-8 sm:py-12">
+      <div className="w-full max-w-4xl space-y-6">
+        {/* Main Lock Card */}
+        <div className="rounded-3xl bg-white border border-slate-200 shadow-lg overflow-hidden">
+          {/* Top Warning Banner */}
+          <div className="bg-gradient-to-r from-slate-900 via-slate-800 to-emerald-950 px-6 py-7 sm:px-8 text-white">
+            <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+              <div className="flex items-start gap-4">
+                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-amber-400/20 border border-amber-300/30 text-amber-300">
+                  <Lock className="h-6 w-6" />
+                </div>
+                <div>
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-red-500/20 border border-red-400/30 px-3 py-0.5 text-[11px] font-bold uppercase tracking-wide text-red-200">
+                    Akses Operasional Terkunci
+                  </span>
+                  <h1 className="mt-2 text-xl sm:text-2xl font-extrabold tracking-tight">
+                    {headline}
+                  </h1>
+                  <p className="mt-1.5 text-sm text-slate-300 max-w-2xl leading-relaxed">
+                    {description}
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={handleLogout}
+                disabled={loggingOut}
+                className="self-start inline-flex items-center gap-1.5 rounded-xl border border-white/20 bg-white/10 px-3.5 py-2 text-xs font-semibold text-white hover:bg-white/20 transition-colors disabled:opacity-60 shrink-0"
+              >
+                {loggingOut ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <LogOut className="h-4 w-4" />
+                )}
+                {loggingOut ? 'Keluar...' : 'Keluar Akun'}
+              </button>
+            </div>
+          </div>
+
+          {/* Store Identity Strip */}
+          <div className="border-b border-slate-100 bg-slate-50/80 px-6 py-4 sm:px-8">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+              <div className="flex items-center gap-2.5 rounded-xl bg-white border border-slate-200 px-3.5 py-2.5">
+                <StoreIcon className="h-4 w-4 text-emerald-600 shrink-0" />
+                <div className="min-w-0">
+                  <p className="text-[11px] text-slate-500">Nama Toko</p>
+                  <p className="font-bold text-slate-900 truncate" title={store.name}>
+                    {store.name}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between gap-2 rounded-xl bg-white border border-slate-200 px-3.5 py-2.5">
+                <div className="min-w-0">
+                  <p className="text-[11px] text-slate-500">ID Toko (untuk Aktivasi)</p>
+                  <p className="font-mono font-semibold text-slate-900 truncate" title={store.id}>
+                    {store.id}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleCopyStoreId}
+                  className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 shrink-0"
+                >
+                  {copiedId ? (
+                    <>
+                      <Check className="h-3 w-3 text-emerald-600" />
+                      Salin
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="h-3 w-3" />
+                      Salin
+                    </>
+                  )}
+                </button>
+              </div>
+
+              <div className="flex items-center gap-2.5 rounded-xl bg-white border border-slate-200 px-3.5 py-2.5">
+                <CalendarClock className="h-4 w-4 text-amber-600 shrink-0" />
+                <div className="min-w-0">
+                  <p className="text-[11px] text-slate-500">
+                    Akun ({badge.label}) &bull; Berakhir
+                  </p>
+                  <p className="font-semibold text-slate-900 truncate" title={userEmail}>
+                    {access.expiresAt ? formatDateTimeWIB(access.expiresAt) : userEmail}
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* 3 Commercial Plans Selector */}
+          <div className="p-6 sm:p-8 space-y-6">
+            <div>
+              <h2 className="text-base font-bold text-slate-900">
+                Pilih Skema Paket PoshCash
+              </h2>
+              <p className="text-xs text-slate-600 mt-0.5">
+                Klik salah satu skema paket di bawah, lalu lanjutkan konfirmasi ke Admin via
+                WhatsApp untuk aktivasi instan.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              {COMMERCIAL_PLANS.map((plan) => {
+                const isSelected = selectedPlan === plan.id;
+                return (
+                  <button
+                    key={plan.id}
+                    type="button"
+                    onClick={() => setSelectedPlan(plan.id)}
+                    className={`relative text-left rounded-2xl border-2 p-5 transition-all flex flex-col justify-between gap-4 ${
+                      isSelected
+                        ? 'border-emerald-600 bg-emerald-50/40 shadow-sm ring-2 ring-emerald-500/20'
+                        : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50/50'
+                    }`}
+                  >
+                    <div className="space-y-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-sm font-extrabold text-slate-900">
+                          {plan.title}
+                        </span>
+                        {plan.badge && (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-0.5 text-[10px] font-bold text-emerald-800">
+                            <Sparkles className="h-3 w-3" />
+                            {plan.badge}
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-base font-extrabold text-emerald-700">
+                        {plan.priceLabel}
+                      </p>
+                      <p className="text-xs text-slate-600 leading-relaxed">{plan.subtitle}</p>
+
+                      {plan.id === 'per_tx' && (
+                        <div
+                          className="pt-1 flex items-center gap-1.5"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          {([500, 1000] as const).map((tier) => (
+                            <span
+                              key={tier}
+                              role="button"
+                              tabIndex={0}
+                              onClick={() => {
+                                setSelectedPlan('per_tx');
+                                setPerTxTier(tier);
+                              }}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter' || e.key === ' ') {
+                                  setSelectedPlan('per_tx');
+                                  setPerTxTier(tier);
+                                }
+                              }}
+                              className={`flex-1 text-center rounded-lg border px-2 py-1 text-[11px] font-bold transition-colors ${
+                                isSelected && perTxTier === tier
+                                  ? 'border-emerald-600 bg-emerald-600 text-white'
+                                  : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100'
+                              }`}
+                            >
+                              Rp{tier.toLocaleString('id-ID')}/trx
+                            </span>
+                          ))}
+                        </div>
+                      )}
+
+                      <ul className="pt-2 space-y-1.5 border-t border-slate-100">
+                        {plan.features.map((feat) => (
+                          <li
+                            key={feat}
+                            className="flex items-start gap-2 text-[11px] text-slate-700"
+                          >
+                            <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 shrink-0 mt-0.5" />
+                            <span>{feat}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+
+                    <div
+                      className={`text-center rounded-xl py-2 text-xs font-bold ${
+                        isSelected
+                          ? 'bg-emerald-600 text-white'
+                          : 'bg-slate-100 text-slate-700'
+                      }`}
+                    >
+                      {isSelected ? 'Paket Dipilih' : 'Pilih Paket Ini'}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Bottom CTA Bar */}
+            <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="space-y-0.5">
+                <p className="text-xs font-semibold text-emerald-900">
+                  Paket dipilih: <span className="font-extrabold">{selectedPlanLabel}</span>
+                </p>
+                <p className="text-xs text-emerald-800/90">
+                  Pesan WhatsApp otomatis menyertakan Nama Toko &amp; ID Toko Anda agar aktivasi
+                  lebih cepat.
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+                <a
+                  href={whatsappUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 py-3 text-sm font-bold text-white shadow-sm hover:bg-emerald-700 transition-colors"
+                >
+                  <MessageCircle className="h-4 w-4" />
+                  Aktivasi / Perpanjang via WhatsApp
+                </a>
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  disabled={loggingOut}
+                  className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-60"
+                >
+                  {loggingOut ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <LogOut className="h-4 w-4" />
+                  )}
+                  Keluar
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <p className="text-center text-xs text-slate-400">
+          PoshCash &bull; Powered by AlTech05
+        </p>
+      </div>
+    </div>
+  );
+}
