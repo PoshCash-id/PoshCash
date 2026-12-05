@@ -10,15 +10,19 @@ import {
   ArrowLeftRight,
   ListTree,
   Loader2,
+  ReceiptText,
+  CreditCard,
 } from 'lucide-react';
 import { useNavigationProgress } from '@/components/layout/NavigationProgress';
 
 export const FINANCE_SUBMENU = [
-  { href: '/finance', label: 'Laporan Laba Rugi', icon: TrendingUp },
+  { href: '/finance', label: 'Laba Rugi', icon: TrendingUp },
+  { href: '/finance/balance-sheet', label: 'Neraca', icon: Scale },
+  { href: '/finance/receivables', label: 'Piutang (A/R)', icon: ReceiptText },
+  { href: '/finance/payables', label: 'Hutang (A/P)', icon: CreditCard },
   { href: '/finance/accounts', label: 'Daftar Akun (COA)', icon: ListTree },
   { href: '/finance/journals', label: 'Jurnal Manual', icon: FileSpreadsheet },
   { href: '/finance/ledger', label: 'Buku Besar', icon: BookOpen },
-  { href: '/finance/balance-sheet', label: 'Neraca', icon: Scale },
   { href: '/finance/cash-flow', label: 'Arus Kas', icon: ArrowLeftRight },
 ];
 

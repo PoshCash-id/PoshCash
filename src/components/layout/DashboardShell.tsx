@@ -23,6 +23,7 @@ import {
   ChevronRight,
   BellRing,
   Crown,
+  ClipboardCheck,
 } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { normalizeRole, ROLE_META } from '@/lib/rbac';
@@ -144,6 +145,15 @@ const NAV_ITEMS: NavItem[] = [
     group: 'persediaan',
   },
   {
+    href: '/purchases/procurement',
+    label: 'Pengadaan & Distribusi',
+    shortLabel: 'Pengadaan',
+    icon: ClipboardCheck,
+    bottomRoles: ['produksi'],
+    roles: ['owner', 'produksi'],
+    group: 'persediaan',
+  },
+  {
     href: '/finance',
     label: 'Keuangan',
     shortLabel: 'Keuangan',
@@ -243,16 +253,16 @@ function DashboardShellContent({
     : getPlanDisplayName(access.planType, access.perTxFee);
 
   function isItemActive(href: string): boolean {
-    if (href === '/products') {
-      return activePath === '/products';
+    if (href === '/products' || href === '/purchases') {
+      return activePath === href;
     }
     return activePath === href || activePath.startsWith(`${href}/`);
   }
 
   function isItemPending(href: string): boolean {
     if (!pendingHref) return false;
-    if (href === '/products') {
-      return pendingHref === '/products';
+    if (href === '/products' || href === '/purchases') {
+      return pendingHref === href;
     }
     return pendingHref === href || pendingHref.startsWith(`${href}/`);
   }

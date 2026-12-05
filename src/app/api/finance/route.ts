@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { requireApiRole } from '@/lib/api-auth';
+import { fetchJournalPnlLines } from '@/lib/finance-pnl';
 import type { FinanceSummary } from '@/types/database';
 
 function isValidDate(value: string): boolean {
@@ -82,10 +83,11 @@ export async function GET(request: Request) {
     const rangeTo = rangeFrom + pageSize - 1;
     expensesQuery = expensesQuery.range(rangeFrom, rangeTo);
 
-    // 2. Jalankan agregasi Laba Rugi (RPC) + list pengeluaran paralel
+    // 2. Jalankan agregasi Laba Rugi (RPC) + list pengeluaran + mutasi jurnal L/R paralel
     const [
       { data: summaryData, error: summaryError },
       { data: expenses, count, error: expensesError },
+      journalPnlLines,
     ] = await Promise.all([
       supabase.rpc('get_finance_summary', {
         p_store_id: storeId,
@@ -93,6 +95,7 @@ export async function GET(request: Request) {
         p_to_date: toDate,
       }),
       expensesQuery,
+      fetchJournalPnlLines(supabase, storeId, fromDate, toDate),
     ]);
 
     if (summaryError) {
@@ -112,6 +115,7 @@ export async function GET(request: Request) {
     return NextResponse.json({
       summary: summaryData ?? EMPTY_SUMMARY,
       expenses: expenses ?? [],
+      journalPnlLines,
       pagination: {
         page,
         pageSize,

@@ -110,21 +110,33 @@ a {
     color: #0f172a !important;
   }
 
-  /* Mode Cetak Bukti Produksi & Invoice Order Online A4/Letter */
+  /* Mode Cetak Bukti Produksi, Invoice Order Online, Kwitansi Piutang, Rekap Tagihan & Dokumen Pengadaan A4 */
   body:has(#printable-production-slip) *,
-  body:has(#printable-online-invoice) * {
+  body:has(#printable-online-invoice) *,
+  body:has(#printable-kwitansi) *,
+  body:has(#printable-ar-recap) *,
+  body:has(#printable-procurement-doc) * {
     visibility: hidden;
   }
 
   body:has(#printable-production-slip) #printable-production-slip,
   body:has(#printable-production-slip) #printable-production-slip *,
   body:has(#printable-online-invoice) #printable-online-invoice,
-  body:has(#printable-online-invoice) #printable-online-invoice * {
+  body:has(#printable-online-invoice) #printable-online-invoice *,
+  body:has(#printable-kwitansi) #printable-kwitansi,
+  body:has(#printable-kwitansi) #printable-kwitansi *,
+  body:has(#printable-ar-recap) #printable-ar-recap,
+  body:has(#printable-ar-recap) #printable-ar-recap *,
+  body:has(#printable-procurement-doc) #printable-procurement-doc,
+  body:has(#printable-procurement-doc) #printable-procurement-doc * {
     visibility: visible;
   }
 
   body:has(#printable-production-slip) #printable-production-slip,
-  body:has(#printable-online-invoice) #printable-online-invoice {
+  body:has(#printable-online-invoice) #printable-online-invoice,
+  body:has(#printable-kwitansi) #printable-kwitansi,
+  body:has(#printable-ar-recap) #printable-ar-recap,
+  body:has(#printable-procurement-doc) #printable-procurement-doc {
     position: fixed;
     left: 0;
     top: 0;
@@ -136,13 +148,15 @@ a {
     color: #0f172a !important;
   }
 
-  /* Mode Cetak Laporan Keuangan, Kartu Stok, Pembelian, Buku Besar, Neraca & Arus Kas A4 */
+  /* Mode Cetak Laporan Keuangan, Kartu Stok, Pembelian, Buku Besar, Neraca, Arus Kas, Piutang & Hutang A4 */
   #printable-finance-report,
   #printable-stock-card,
   #printable-purchases-report,
   #printable-ledger-report,
   #printable-balance-sheet,
-  #printable-cash-flow {
+  #printable-cash-flow,
+  #printable-ar-settlement,
+  #printable-ap-report {
     display: block !important;
     visibility: visible !important;
     position: static !important;

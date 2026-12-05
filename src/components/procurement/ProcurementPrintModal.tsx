@@ -1,0 +1,274 @@
+'use client';
+
+import { Printer, X } from 'lucide-react';
+import { formatDateID, formatRupiah } from '@/lib/format';
+import type { Store } from '@/types/database';
+import type {
+  ProcurementOrder,
+  ProcurementReceipt,
+  StockDistribution,
+} from '@/types/enterprise';
+
+export type PrintableProcurementPayload =
+  | { kind: 'po'; doc: ProcurementOrder }
+  | { kind: 'grn'; doc: ProcurementReceipt }
+  | { kind: 'dist'; doc: StockDistribution };
+
+interface ProcurementPrintModalProps {
+  store: Store;
+  payload: PrintableProcurementPayload | null;
+  onClose: () => void;
+}
+
+export function ProcurementPrintModal({ store, payload, onClose }: ProcurementPrintModalProps) {
+  if (!payload) return null;
+
+  const title =
+    payload.kind === 'po'
+      ? 'SURAT PESANAN / PURCHASE ORDER (PO)'
+      : payload.kind === 'grn'
+        ? 'BUKTI PENERIMAAN BARANG (GRN)'
+        : 'BUKTI DISTRIBUSI / PEMINDAHAN STOK';
+
+  const docNumber =
+    payload.kind === 'po'
+      ? payload.doc.po_number
+      : payload.kind === 'grn'
+        ? payload.doc.grn_number
+        : payload.doc.dist_number;
+
+  const docDate =
+    payload.kind === 'po'
+      ? payload.doc.po_date
+      : payload.kind === 'grn'
+        ? payload.doc.receipt_date
+        : payload.doc.dist_date;
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 overflow-y-auto print:static print:bg-white print:p-0">
+      <div className="w-full max-w-4xl rounded-2xl bg-white shadow-xl border border-slate-200 overflow-hidden print:max-w-none print:rounded-none print:border-0 print:shadow-none">
+        <div className="flex items-center justify-between border-b border-slate-100 bg-slate-50 px-5 py-3.5 print:hidden">
+          <div>
+            <h3 className="text-sm font-bold text-slate-900">Pratinjau Dokumen Pengadaan</h3>
+            <p className="text-xs text-slate-500">
+              {title} — {docNumber}
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => window.print()}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-700"
+            >
+              <Printer className="h-3.5 w-3.5" />
+              Cetak A4
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-xl border border-slate-200 bg-white p-2 text-slate-500 hover:bg-slate-100"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+
+        <div id="printable-procurement-doc" className="p-6 sm:p-8 bg-white text-slate-900 space-y-5">
+          {/* Header */}
+          <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3 border-b-2 border-slate-800 pb-4">
+            <div>
+              <h2 className="text-lg font-extrabold uppercase">{store.name}</h2>
+              {store.address && <p className="text-xs text-slate-600 mt-0.5">{store.address}</p>}
+              {store.phone && <p className="text-xs text-slate-600">Telp: {store.phone}</p>}
+            </div>
+            <div className="sm:text-right">
+              <p className="text-base font-extrabold uppercase">{title}</p>
+              <p className="text-xs font-mono font-bold text-slate-700 mt-0.5">No. {docNumber}</p>
+              <p className="text-xs text-slate-600">
+                Tanggal: {formatDateID(`${docDate}T00:00:00+07:00`)}
+              </p>
+            </div>
+          </div>
+
+          {/* Meta Details */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 rounded-xl border border-slate-200 bg-slate-50/70 p-4 text-xs">
+            {payload.kind === 'po' && (
+              <>
+                <div className="space-y-1">
+                  <p className="text-slate-500">Kepada Supplier:</p>
+                  <p className="text-sm font-bold text-slate-900">{payload.doc.supplier_name}</p>
+                  <p className="text-slate-600">Termin Pembayaran: {payload.doc.payment_terms}</p>
+                </div>
+                <div className="space-y-1 sm:text-right">
+                  <p className="text-slate-600">
+                    Ref. PR: <strong className="font-mono">{payload.doc.pr_number || '-'}</strong>
+                  </p>
+                  <p className="text-slate-600">
+                    Estimasi Tiba:{' '}
+                    <strong>
+                      {payload.doc.expected_date
+                        ? formatDateID(`${payload.doc.expected_date}T00:00:00+07:00`)
+                        : '-'}
+                    </strong>
+                  </p>
+                </div>
+              </>
+            )}
+
+            {payload.kind === 'grn' && (
+              <>
+                <div className="space-y-1">
+                  <p className="text-slate-500">Supplier Pengirim:</p>
+                  <p className="text-sm font-bold text-slate-900">{payload.doc.supplier_name}</p>
+                  <p className="text-slate-600">Gudang Penerima: {payload.doc.warehouse_name}</p>
+                </div>
+                <div className="space-y-1 sm:text-right">
+                  <p className="text-slate-600">
+                    Ref. PO: <strong className="font-mono">{payload.doc.po_number || '-'}</strong>
+                  </p>
+                  <p className="text-slate-600">
+                    No. Surat Jalan: <strong>{payload.doc.delivery_note_no || '-'}</strong>
+                  </p>
+                  <p className="text-slate-600">
+                    No. Invoice Supplier: <strong>{payload.doc.supplier_invoice_no || '-'}</strong>
+                  </p>
+                </div>
+              </>
+            )}
+
+            {payload.kind === 'dist' && (
+              <>
+                <div className="space-y-1">
+                  <p className="text-slate-500">Asal Gudang / Unit:</p>
+                  <p className="text-sm font-bold text-slate-900">{payload.doc.from_location}</p>
+                  <p className="text-slate-600">
+                    Ref. GRN/PR:{' '}
+                    <span className="font-mono">
+                      {[payload.doc.grn_reference, payload.doc.pr_reference]
+                        .filter(Boolean)
+                        .join(' · ') || '-'}
+                    </span>
+                  </p>
+                </div>
+                <div className="space-y-1 sm:text-right">
+                  <p className="text-slate-500">Tujuan Gudang / Unit:</p>
+                  <p className="text-sm font-bold text-slate-900">{payload.doc.to_location}</p>
+                  <p className="text-slate-600">
+                    Status Verifikasi:{' '}
+                    <strong className="uppercase">{payload.doc.status}</strong>
+                  </p>
+                </div>
+              </>
+            )}
+          </div>
+
+          {/* Items Table */}
+          <table className="w-full text-left border-collapse text-xs border border-slate-300">
+            <thead>
+              <tr className="bg-slate-100 border-b border-slate-300 font-bold text-slate-800">
+                <th className="px-3 py-2 border-r border-slate-300 w-10 text-center">No</th>
+                <th className="px-3 py-2 border-r border-slate-300">Nama Barang / Bahan Baku</th>
+                <th className="px-3 py-2 border-r border-slate-300 w-24 text-right">
+                  {payload.kind === 'dist' ? 'Jml Dipesan' : 'Qty Pesan'}
+                </th>
+                {payload.kind !== 'po' && (
+                  <th className="px-3 py-2 border-r border-slate-300 w-28 text-right">
+                    {payload.kind === 'dist' ? 'Jml Didistribusi' : 'Qty Diterima'}
+                  </th>
+                )}
+                <th className="px-3 py-2 border-r border-slate-300 w-20 text-center">Satuan</th>
+                <th className="px-3 py-2 border-r border-slate-300 w-32 text-right">
+                  Harga Satuan
+                </th>
+                <th className="px-3 py-2 w-32 text-right">Nominal</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-200">
+              {payload.doc.items.map((item, idx) => {
+                const ordered = Number(item.qty_ordered ?? item.qty_requested ?? 0);
+                const actual =
+                  payload.kind === 'dist'
+                    ? Number(item.qty_distributed ?? item.qty_requested ?? 0)
+                    : payload.kind === 'grn'
+                      ? Number(item.qty_received ?? ordered)
+                      : ordered;
+                return (
+                  <tr key={item.id}>
+                    <td className="px-3 py-2 border-r border-slate-200 text-center">{idx + 1}</td>
+                    <td className="px-3 py-2 border-r border-slate-200 font-medium text-slate-800">
+                      {item.name}
+                    </td>
+                    <td className="px-3 py-2 border-r border-slate-200 text-right tabular-nums">
+                      {ordered}
+                    </td>
+                    {payload.kind !== 'po' && (
+                      <td className="px-3 py-2 border-r border-slate-200 text-right font-bold tabular-nums">
+                        {actual}
+                      </td>
+                    )}
+                    <td className="px-3 py-2 border-r border-slate-200 text-center">{item.unit}</td>
+                    <td className="px-3 py-2 border-r border-slate-200 text-right tabular-nums">
+                      {formatRupiah(item.unit_price)}
+                    </td>
+                    <td className="px-3 py-2 text-right font-semibold tabular-nums">
+                      {formatRupiah(actual * Number(item.unit_price || 0))}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+            <tfoot>
+              <tr className="border-t-2 border-slate-800 bg-slate-50 font-bold">
+                <td
+                  colSpan={payload.kind === 'po' ? 5 : 6}
+                  className="px-3 py-2.5 text-right uppercase"
+                >
+                  Total Nilai Dokumen
+                </td>
+                <td className="px-3 py-2.5 text-right text-sm tabular-nums">
+                  {formatRupiah(payload.doc.total_amount)}
+                </td>
+              </tr>
+            </tfoot>
+          </table>
+
+          {payload.doc.notes && (
+            <p className="text-xs text-slate-600">
+              <strong>Catatan:</strong> {payload.doc.notes}
+            </p>
+          )}
+
+          {/* Signatures */}
+          <div className="pt-6 grid grid-cols-2 gap-8 text-center text-xs">
+            <div>
+              <p className="text-slate-600 mb-14">
+                {payload.kind === 'dist' ? 'Pengirim / Gudang Asal,' : 'Dibuat Oleh,'}
+              </p>
+              <p className="border-t border-slate-400 pt-1 font-semibold max-w-[220px] mx-auto">
+                {payload.kind === 'po'
+                  ? payload.doc.created_by_email
+                  : payload.kind === 'grn'
+                    ? payload.doc.received_by_email
+                    : payload.doc.sent_by_email}
+              </p>
+            </div>
+            <div>
+              <p className="text-slate-600 mb-14">
+                {payload.kind === 'po'
+                  ? 'Disetujui / Supplier,'
+                  : payload.kind === 'grn'
+                    ? 'Verifikasi Gudang / Keuangan,'
+                    : 'Verifikasi Penerima Unit,'}
+              </p>
+              <p className="border-t border-slate-400 pt-1 font-semibold max-w-[220px] mx-auto">
+                {payload.kind === 'dist' && payload.doc.verified_by_email
+                  ? payload.doc.verified_by_email
+                  : '_______________________'}
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

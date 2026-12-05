@@ -1,5 +1,6 @@
 import { requireStoreRole } from '@/lib/store';
 import { createClient } from '@/lib/supabase/server';
+import { fetchJournalPnlLines } from '@/lib/finance-pnl';
 import type { FinanceSummary } from '@/types/database';
 import { FinanceManager } from '@/components/finance/FinanceManager';
 
@@ -43,6 +44,7 @@ export default async function FinancePage() {
   const [
     { data: summaryData, error: summaryError },
     { data: expenses, count, error: expensesError },
+    journalPnlLines,
   ] = await Promise.all([
     supabase.rpc('get_finance_summary', {
       p_store_id: store.id,
@@ -58,6 +60,7 @@ export default async function FinancePage() {
       .order('expense_date', { ascending: false })
       .order('created_at', { ascending: false })
       .range(0, DEFAULT_PAGE_SIZE - 1),
+    fetchJournalPnlLines(supabase, store.id, initialFromDate, initialToDate),
   ]);
 
   let setupError: string | null = null;
@@ -78,6 +81,7 @@ export default async function FinancePage() {
       initialToDate={initialToDate}
       initialSummary={summaryData ?? EMPTY_SUMMARY}
       initialExpenses={expenses ?? []}
+      initialJournalPnlLines={journalPnlLines}
       initialPagination={{
         page: 1,
         pageSize: DEFAULT_PAGE_SIZE,

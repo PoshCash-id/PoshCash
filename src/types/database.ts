@@ -1,3 +1,14 @@
+import type {
+  ApBill,
+  ApPayment,
+  ArInvoice,
+  ArPayment,
+  ProcurementOrder,
+  ProcurementReceipt,
+  ProcurementRequest,
+  StockDistribution,
+} from './enterprise';
+
 export type CanonicalStoreRole = 'owner' | 'kasir' | 'produksi';
 export type StoreRole = CanonicalStoreRole | 'admin' | 'cashier';
 export type PaymentMethod = 'cash' | 'qris' | 'transfer';
@@ -1181,6 +1192,106 @@ export type Database = {
           rejection_reason?: string | null;
           transaction_id?: string | null;
         };
+        Relationships: [];
+      };
+      ar_invoices: {
+        Row: ArInvoice;
+        Insert: Partial<ArInvoice> & {
+          store_id: string;
+          invoice_number: string;
+          invoice_date: string;
+          due_date: string;
+          party_name: string;
+          created_by?: string | null;
+        };
+        Update: Partial<ArInvoice>;
+        Relationships: [];
+      };
+      ar_payments: {
+        Row: ArPayment;
+        Insert: Partial<ArPayment> & {
+          store_id: string;
+          receipt_number: string;
+          payment_date: string;
+          party_name: string;
+          created_by?: string | null;
+        };
+        Update: Partial<ArPayment>;
+        Relationships: [];
+      };
+      ap_bills: {
+        Row: ApBill;
+        Insert: Partial<ApBill> & {
+          store_id: string;
+          ap_number: string;
+          ap_date: string;
+          due_date: string;
+          supplier_name: string;
+          invoice_number: string;
+          created_by?: string | null;
+        };
+        Update: Partial<ApBill>;
+        Relationships: [];
+      };
+      ap_payments: {
+        Row: ApPayment;
+        Insert: Partial<ApPayment> & {
+          store_id: string;
+          payment_number: string;
+          payment_date: string;
+          supplier_name: string;
+          created_by?: string | null;
+        };
+        Update: Partial<ApPayment>;
+        Relationships: [];
+      };
+      procurement_requests: {
+        Row: ProcurementRequest;
+        Insert: Partial<ProcurementRequest> & {
+          store_id: string;
+          pr_number: string;
+          pr_date: string;
+          requester_unit: string;
+          created_by?: string | null;
+        };
+        Update: Partial<ProcurementRequest>;
+        Relationships: [];
+      };
+      procurement_orders: {
+        Row: ProcurementOrder;
+        Insert: Partial<ProcurementOrder> & {
+          store_id: string;
+          po_number: string;
+          po_date: string;
+          supplier_name: string;
+          created_by?: string | null;
+        };
+        Update: Partial<ProcurementOrder>;
+        Relationships: [];
+      };
+      procurement_receipts: {
+        Row: ProcurementReceipt;
+        Insert: Partial<ProcurementReceipt> & {
+          store_id: string;
+          grn_number: string;
+          receipt_date: string;
+          supplier_name: string;
+          received_by?: string | null;
+        };
+        Update: Partial<ProcurementReceipt>;
+        Relationships: [];
+      };
+      stock_distributions: {
+        Row: StockDistribution;
+        Insert: Partial<StockDistribution> & {
+          store_id: string;
+          dist_number: string;
+          dist_date: string;
+          from_location: string;
+          to_location: string;
+          sent_by?: string | null;
+        };
+        Update: Partial<StockDistribution>;
         Relationships: [];
       };
     };

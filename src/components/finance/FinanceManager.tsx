@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Plus,
   Printer,
@@ -21,9 +21,13 @@ import {
   Loader2,
   PieChart,
   X,
+  FileSpreadsheet,
+  SlidersHorizontal,
 } from 'lucide-react';
 import { formatDateID, formatNumber, formatPercent, formatRupiah } from '@/lib/format';
+import { downloadStandardExcel } from '@/lib/excel-client';
 import type { Expense, FinanceSummary, Store, StoreRole } from '@/types/database';
+import type { JournalPnlLineSummary } from '@/types/enterprise';
 import { EXPENSE_CATEGORIES, ExpenseFormModal } from './ExpenseFormModal';
 import { PrintDocumentHeader } from '@/components/print/PrintDocumentHeader';
 import { PrintDocumentFooter } from '@/components/print/PrintDocumentFooter';
@@ -43,11 +47,20 @@ interface FinanceManagerProps {
   initialToDate: string;
   initialSummary: FinanceSummary;
   initialExpenses: Expense[];
+  initialJournalPnlLines?: JournalPnlLineSummary[];
   initialPagination: FinancePagination;
   initialSetupError?: string | null;
 }
 
 type DatePreset = 'today' | '7d' | '30d' | 'month' | 'custom';
+type PnlFormatMode = 'teramedik' | 'psak118_2027';
+
+interface PnlLineItem {
+  code: string;
+  label: string;
+  amount: number; // positif = penambah laba, negatif = pengurang laba
+  source?: string;
+}
 
 function getWibDateString(offsetDays = 0): string {
   const now = new Date();
@@ -69,6 +82,40 @@ function getWibMonthStartString(): string {
   return `${today.slice(0, 8)}01`;
 }
 
+function classifyPsak118Category(
+  code: string,
+  name: string,
+  accountType: 'revenue' | 'expense'
+): 'operating' | 'investing' | 'financing' | 'income_tax' {
+  const text = `${code} ${name}`.toLowerCase();
+  if (/(pph|pajak\s*penghasilan|income\s*tax|tax\s*expense)/i.test(text)) {
+    return 'income_tax';
+  }
+  if (
+    /(bunga\s*(pinjaman|kredit|utang|hutang|bank)|biaya\s*pendanaan|biaya\s*pinjaman|provisi|leasing|financing)/i.test(
+      text
+    )
+  ) {
+    return 'financing';
+  }
+  if (
+    accountType === 'revenue' &&
+    (code.startsWith('42') ||
+      /(investasi|deposito|dividen|bunga\s*(bank|tabungan|deposito)|pelepasan\s*aset|selisih\s*kurs|pendapatan\s*lain)/i.test(
+        text
+      ))
+  ) {
+    return 'investing';
+  }
+  if (
+    accountType === 'expense' &&
+    /(investasi|rugi\s*pelepasan\s*aset|penurunan\s*nilai\s*investasi)/i.test(text)
+  ) {
+    return 'investing';
+  }
+  return 'operating';
+}
+
 export function FinanceManager({
   store,
   role,
@@ -76,6 +123,7 @@ export function FinanceManager({
   initialToDate,
   initialSummary,
   initialExpenses,
+  initialJournalPnlLines = [],
   initialPagination,
   initialSetupError,
 }: FinanceManagerProps) {
@@ -84,6 +132,7 @@ export function FinanceManager({
   const [fromDate, setFromDate] = useState(initialFromDate);
   const [toDate, setToDate] = useState(initialToDate);
   const [activePreset, setActivePreset] = useState<DatePreset>('month');
+  const [pnlFormat, setPnlFormat] = useState<PnlFormatMode>('psak118_2027');
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
   const [searchInput, setSearchInput] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
@@ -91,7 +140,15 @@ export function FinanceManager({
 
   const [summary, setSummary] = useState<FinanceSummary>(initialSummary);
   const [expenses, setExpenses] = useState<Expense[]>(initialExpenses);
+  const [journalPnlLines, setJournalPnlLines] =
+    useState<JournalPnlLineSummary[]>(initialJournalPnlLines);
   const [pagination, setPagination] = useState<FinancePagination>(initialPagination);
+
+  // Penyesuaian opsional untuk pos PSAK 118 (Investasi / Pendanaan / Pajak Penghasilan)
+  const [showPsakAdjustments, setShowPsakAdjustments] = useState(false);
+  const [adjInvestingIncome, setAdjInvestingIncome] = useState<string>('');
+  const [adjFinancingCost, setAdjFinancingCost] = useState<string>('');
+  const [adjIncomeTax, setAdjIncomeTax] = useState<string>('');
 
   const [loading, setLoading] = useState(false);
   const [exporting, setExporting] = useState(false);
@@ -131,6 +188,7 @@ export function FinanceManager({
         const data = (await res.json().catch(() => ({}))) as {
           summary?: FinanceSummary;
           expenses?: Expense[];
+          journalPnlLines?: JournalPnlLineSummary[];
           pagination?: FinancePagination;
           error?: string;
         };
@@ -145,6 +203,7 @@ export function FinanceManager({
 
         if (data.summary) setSummary(data.summary);
         setExpenses(data.expenses ?? []);
+        setJournalPnlLines(data.journalPnlLines ?? []);
         if (data.pagination) setPagination(data.pagination);
       } catch {
         setFeedback({
@@ -191,9 +250,419 @@ export function FinanceManager({
     void fetchFinance(nextPage);
   }
 
+  const netSales = Number(summary.net_sales || 0);
+  const totalCogs = Number(summary.total_cogs || 0);
+  const grossProfit = Number(summary.gross_profit || 0);
+  const totalExpenses = Number(summary.total_expenses || 0);
+  const baseNetProfit = Number(summary.net_profit || 0);
+  const grossMargin = netSales > 0 ? grossProfit / netSales : 0;
+
+  // Perhitungan terstruktur Format Terbaru 2027 (PSAK 118 / IFRS 18)
+  const psakData = useMemo(() => {
+    const operatingRevenueItems: PnlLineItem[] = [
+      {
+        code: '4101',
+        label: 'Pendapatan Penjualan Bersih (POS Non-Void)',
+        amount: netSales,
+        source: 'POS',
+      },
+    ];
+    const operatingExpenseItems: PnlLineItem[] = [];
+    const investingItems: PnlLineItem[] = [];
+    const financingItems: PnlLineItem[] = [];
+    const incomeTaxItems: PnlLineItem[] = [];
+
+    // 1. Klasifikasi rincian pengeluaran operasional
+    for (const cat of summary.expenses_by_category ?? []) {
+      const amt = Number(cat.total || 0);
+      if (amt === 0) continue;
+      const bucket = classifyPsak118Category('5201', cat.category, 'expense');
+      const item: PnlLineItem = {
+        code: bucket === 'financing' ? '5301' : bucket === 'income_tax' ? '5401' : '5201',
+        label: `${cat.category} (${cat.count}x)`,
+        amount: -amt,
+        source: 'Pengeluaran',
+      };
+      if (bucket === 'financing') financingItems.push(item);
+      else if (bucket === 'income_tax') incomeTaxItems.push(item);
+      else if (bucket === 'investing') investingItems.push(item);
+      else operatingExpenseItems.push(item);
+    }
+
+    // 2. Klasifikasi mutasi Jurnal Manual (posted)
+    for (const jl of journalPnlLines) {
+      const bucket = classifyPsak118Category(jl.account_code, jl.account_name, jl.account_type);
+      const signed = jl.account_type === 'revenue' ? jl.net_amount : -jl.net_amount;
+      const item: PnlLineItem = {
+        code: jl.account_code,
+        label: `${jl.account_name} (Jurnal Manual)`,
+        amount: signed,
+        source: 'Jurnal',
+      };
+      if (bucket === 'operating') {
+        if (jl.account_type === 'revenue') operatingRevenueItems.push(item);
+        else operatingExpenseItems.push(item);
+      } else if (bucket === 'investing') {
+        investingItems.push(item);
+      } else if (bucket === 'financing') {
+        financingItems.push(item);
+      } else {
+        incomeTaxItems.push(item);
+      }
+    }
+
+    // 3. Penyesuaian simulasi opsional (jika diisi owner)
+    const invAdj = Math.max(0, Number(adjInvestingIncome) || 0);
+    const finAdj = Math.max(0, Number(adjFinancingCost) || 0);
+    const taxAdj = Math.max(0, Number(adjIncomeTax) || 0);
+
+    if (invAdj > 0) {
+      investingItems.push({
+        code: '4201',
+        label: 'Pendapatan Investasi / Bunga Bank (Penyesuaian)',
+        amount: invAdj,
+        source: 'Penyesuaian',
+      });
+    }
+    if (finAdj > 0) {
+      financingItems.push({
+        code: '5301',
+        label: 'Beban Bunga Pinjaman / Pendanaan (Penyesuaian)',
+        amount: -finAdj,
+        source: 'Penyesuaian',
+      });
+    }
+    if (taxAdj > 0) {
+      incomeTaxItems.push({
+        code: '5401',
+        label: 'Estimasi Beban Pajak Penghasilan / PPh (Penyesuaian)',
+        amount: -taxAdj,
+        source: 'Penyesuaian',
+      });
+    }
+
+    const totalOperatingRevenue = operatingRevenueItems.reduce((s, i) => s + i.amount, 0);
+    const psakGrossProfit = totalOperatingRevenue - totalCogs;
+    const totalOperatingExpenses = operatingExpenseItems.reduce((s, i) => s + i.amount, 0);
+    const operatingProfit = psakGrossProfit + totalOperatingExpenses;
+
+    const totalInvesting = investingItems.reduce((s, i) => s + i.amount, 0);
+    const profitBeforeFinancingAndTax = operatingProfit + totalInvesting;
+
+    const totalFinancing = financingItems.reduce((s, i) => s + i.amount, 0);
+    const profitBeforeTax = profitBeforeFinancingAndTax + totalFinancing;
+
+    const totalIncomeTax = incomeTaxItems.reduce((s, i) => s + i.amount, 0);
+    const psakNetProfit = profitBeforeTax + totalIncomeTax;
+
+    return {
+      operatingRevenueItems,
+      operatingExpenseItems,
+      investingItems,
+      financingItems,
+      incomeTaxItems,
+      totalOperatingRevenue,
+      psakGrossProfit,
+      totalOperatingExpenses,
+      operatingProfit,
+      totalInvesting,
+      profitBeforeFinancingAndTax,
+      totalFinancing,
+      profitBeforeTax,
+      totalIncomeTax,
+      psakNetProfit,
+      hasAdjustments: invAdj > 0 || finAdj > 0 || taxAdj > 0,
+    };
+  }, [
+    netSales,
+    totalCogs,
+    summary.expenses_by_category,
+    journalPnlLines,
+    adjInvestingIncome,
+    adjFinancingCost,
+    adjIncomeTax,
+  ]);
+
+  const effectiveNetProfit = pnlFormat === 'psak118_2027' ? psakData.psakNetProfit : baseNetProfit;
+  const netMargin = netSales > 0 ? effectiveNetProfit / netSales : 0;
+
+  const profitStatus =
+    effectiveNetProfit > 0
+      ? {
+          label: 'UNTUNG',
+          badge: 'bg-emerald-100 text-emerald-800 border-emerald-200',
+          text: 'text-emerald-700',
+        }
+      : effectiveNetProfit < 0
+        ? {
+            label: 'RUGI',
+            badge: 'bg-red-100 text-red-700 border-red-200',
+            text: 'text-red-600',
+          }
+        : {
+            label: 'IMPAS',
+            badge: 'bg-slate-100 text-slate-700 border-slate-200',
+            text: 'text-slate-800',
+          };
+
+  const allCategoryOptions = Array.from(
+    new Set([
+      ...EXPENSE_CATEGORIES,
+      ...(summary.expenses_by_category ?? []).map((item) => item.category),
+    ])
+  );
+
   async function handleExportExcel() {
     setExporting(true);
     try {
+      if (pnlFormat === 'psak118_2027') {
+        const pctOfSales = (val: number) =>
+          psakData.totalOperatingRevenue > 0
+            ? `${((val / psakData.totalOperatingRevenue) * 100).toFixed(1)}%`
+            : '-';
+
+        const pnlRows: Record<string, string | number>[] = [
+          {
+            kategori: 'I. KATEGORI OPERASI',
+            kode: '',
+            pos: 'Pendapatan & Beban Aktivitas Utama Usaha',
+            sumber: '',
+            nominal: '',
+            persen: '',
+          },
+          ...psakData.operatingRevenueItems.map((item) => ({
+            kategori: 'Operasi',
+            kode: item.code,
+            pos: item.label,
+            sumber: item.source ?? 'POS',
+            nominal: item.amount,
+            persen: pctOfSales(item.amount),
+          })),
+          {
+            kategori: 'Operasi',
+            kode: '5101',
+            pos: 'Harga Pokok Penjualan (HPP / COGS)',
+            sumber: 'POS',
+            nominal: -totalCogs,
+            persen: pctOfSales(-totalCogs),
+          },
+          {
+            kategori: 'SUBTOTAL',
+            kode: '',
+            pos: 'Laba / Rugi Kotor',
+            sumber: '',
+            nominal: psakData.psakGrossProfit,
+            persen: pctOfSales(psakData.psakGrossProfit),
+          },
+          ...(psakData.operatingExpenseItems.length > 0
+            ? psakData.operatingExpenseItems.map((item) => ({
+                kategori: 'Operasi',
+                kode: item.code,
+                pos: item.label,
+                sumber: item.source ?? 'Pengeluaran',
+                nominal: item.amount,
+                persen: pctOfSales(item.amount),
+              }))
+            : [
+                {
+                  kategori: 'Operasi',
+                  kode: '5201',
+                  pos: 'Beban Operasional (Belum ada mutasi)',
+                  sumber: '-',
+                  nominal: 0,
+                  persen: '0.0%',
+                },
+              ]),
+          {
+            kategori: 'SUBTOTAL PSAK 118',
+            kode: '',
+            pos: 'LABA / RUGI OPERASI (Operating Profit/Loss)',
+            sumber: '',
+            nominal: psakData.operatingProfit,
+            persen: pctOfSales(psakData.operatingProfit),
+          },
+          {
+            kategori: 'II. KATEGORI INVESTASI',
+            kode: '',
+            pos: 'Penghasilan / Beban Aktivitas Investasi',
+            sumber: '',
+            nominal: '',
+            persen: '',
+          },
+          ...(psakData.investingItems.length > 0
+            ? psakData.investingItems.map((item) => ({
+                kategori: 'Investasi',
+                kode: item.code,
+                pos: item.label,
+                sumber: item.source ?? 'Jurnal',
+                nominal: item.amount,
+                persen: pctOfSales(item.amount),
+              }))
+            : [
+                {
+                  kategori: 'Investasi',
+                  kode: '4201',
+                  pos: 'Tidak ada mutasi kategori investasi pada periode ini',
+                  sumber: '-',
+                  nominal: 0,
+                  persen: '0.0%',
+                },
+              ]),
+          {
+            kategori: 'SUBTOTAL PSAK 118',
+            kode: '',
+            pos: 'LABA / RUGI SEBELUM PENDANAAN & PAJAK PENGHASILAN',
+            sumber: '',
+            nominal: psakData.profitBeforeFinancingAndTax,
+            persen: pctOfSales(psakData.profitBeforeFinancingAndTax),
+          },
+          {
+            kategori: 'III. KATEGORI PENDANAAN',
+            kode: '',
+            pos: 'Biaya Bunga Pinjaman & Aktivitas Pendanaan',
+            sumber: '',
+            nominal: '',
+            persen: '',
+          },
+          ...(psakData.financingItems.length > 0
+            ? psakData.financingItems.map((item) => ({
+                kategori: 'Pendanaan',
+                kode: item.code,
+                pos: item.label,
+                sumber: item.source ?? 'Jurnal',
+                nominal: item.amount,
+                persen: pctOfSales(item.amount),
+              }))
+            : [
+                {
+                  kategori: 'Pendanaan',
+                  kode: '5301',
+                  pos: 'Tidak ada mutasi kategori pendanaan pada periode ini',
+                  sumber: '-',
+                  nominal: 0,
+                  persen: '0.0%',
+                },
+              ]),
+          {
+            kategori: 'SUBTOTAL',
+            kode: '',
+            pos: 'Laba / Rugi Sebelum Pajak Penghasilan',
+            sumber: '',
+            nominal: psakData.profitBeforeTax,
+            persen: pctOfSales(psakData.profitBeforeTax),
+          },
+          {
+            kategori: 'IV. PAJAK PENGHASILAN',
+            kode: '',
+            pos: 'Beban Pajak Penghasilan (PPh)',
+            sumber: '',
+            nominal: '',
+            persen: '',
+          },
+          ...(psakData.incomeTaxItems.length > 0
+            ? psakData.incomeTaxItems.map((item) => ({
+                kategori: 'Pajak Penghasilan',
+                kode: item.code,
+                pos: item.label,
+                sumber: item.source ?? 'Jurnal',
+                nominal: item.amount,
+                persen: pctOfSales(item.amount),
+              }))
+            : [
+                {
+                  kategori: 'Pajak Penghasilan',
+                  kode: '5401',
+                  pos: 'Tidak ada beban PPh tercatat pada periode ini',
+                  sumber: '-',
+                  nominal: 0,
+                  persen: '0.0%',
+                },
+              ]),
+        ];
+
+        await downloadStandardExcel({
+          storeId: store.id,
+          storeName: store.name,
+          filename: `laba-rugi-psak118-2027-${fromDate}_sd_${toDate}.xlsx`,
+          sheets: [
+            {
+              name: 'Laba Rugi PSAK 118',
+              title: `${store.name} — Laporan Laba Rugi (Format Terbaru 2027 / PSAK 118 · IFRS 18)`,
+              subtitle: 'Klasifikasi Kategori Operasi, Investasi, Pendanaan, dan Pajak Penghasilan',
+              meta: [
+                { label: 'Periode', value: `${fromDate} s/d ${toDate}` },
+                { label: 'Standar Penyajian', value: 'PSAK 118 / IFRS 18 (Format 2027)' },
+                { label: 'Sistem', value: 'PoshCash · by AlTech05' },
+              ],
+              columns: [
+                { header: 'Kategori PSAK 118', key: 'kategori', width: 22 },
+                { header: 'Kode Akun', key: 'kode', width: 12, align: 'center' },
+                { header: 'Uraian Pos Laba Rugi', key: 'pos', width: 46 },
+                { header: 'Sumber', key: 'sumber', width: 14, align: 'center' },
+                {
+                  header: 'Nominal (Rp)',
+                  key: 'nominal',
+                  width: 20,
+                  align: 'right',
+                  numFmt: '#,##0;(#,##0);"-"',
+                },
+                { header: '% Omzet', key: 'persen', width: 12, align: 'right' },
+              ],
+              rows: pnlRows,
+              summaryRows: [
+                {
+                  accent: 'total',
+                  values: {
+                    kategori: 'HASIL AKHIR',
+                    kode: '',
+                    pos: 'LABA / RUGI BERSIH PERIODE BERJALAN',
+                    sumber: profitStatus.label,
+                    nominal: psakData.psakNetProfit,
+                    persen: pctOfSales(psakData.psakNetProfit),
+                  },
+                },
+              ],
+            },
+            {
+              name: 'Rincian Pengeluaran',
+              title: `${store.name} — Rincian Pengeluaran Operasional`,
+              meta: [{ label: 'Periode', value: `${fromDate} s/d ${toDate}` }],
+              columns: [
+                { header: 'Tanggal', key: 'tanggal', width: 15 },
+                { header: 'Kategori', key: 'kategori', width: 22 },
+                { header: 'Deskripsi / Catatan', key: 'deskripsi', width: 42 },
+                {
+                  header: 'Nominal (Rp)',
+                  key: 'nominal',
+                  width: 18,
+                  align: 'right',
+                  numFmt: '#,##0',
+                },
+              ],
+              rows: expenses.map((e) => ({
+                tanggal: e.expense_date,
+                kategori: e.category,
+                deskripsi: e.description || '-',
+                nominal: Number(e.amount || 0),
+              })),
+              summaryRows: [
+                {
+                  accent: 'subtotal',
+                  values: {
+                    tanggal: '',
+                    kategori: 'TOTAL PENGELUARAN PERIODE',
+                    deskripsi: `${summary.expense_count} catatan`,
+                    nominal: totalExpenses,
+                  },
+                },
+              ],
+            },
+          ],
+        });
+        return;
+      }
+
+      // Format Ringkas (teraMedik) tetap kompatibel penuh dengan endpoint ekspor bawaan
       const params = new URLSearchParams({
         store_id: store.id,
         from: fromDate,
@@ -228,10 +697,10 @@ export function FinanceManager({
       link.click();
       link.remove();
       window.URL.revokeObjectURL(downloadUrl);
-    } catch {
+    } catch (err) {
       setFeedback({
         type: 'error',
-        text: 'Terjadi gangguan jaringan saat mengunduh file Excel.',
+        text: err instanceof Error ? err.message : 'Terjadi gangguan jaringan saat mengunduh file Excel.',
       });
     } finally {
       setExporting(false);
@@ -269,30 +738,13 @@ export function FinanceManager({
     }
   }
 
-  const netSales = Number(summary.net_sales || 0);
-  const totalCogs = Number(summary.total_cogs || 0);
-  const grossProfit = Number(summary.gross_profit || 0);
-  const totalExpenses = Number(summary.total_expenses || 0);
-  const netProfit = Number(summary.net_profit || 0);
-  const grossMargin = netSales > 0 ? grossProfit / netSales : 0;
-  const netMargin = netSales > 0 ? netProfit / netSales : 0;
-
-  const profitStatus =
-    netProfit > 0
-      ? { label: 'UNTUNG', badge: 'bg-emerald-100 text-emerald-800 border-emerald-200', text: 'text-emerald-700' }
-      : netProfit < 0
-        ? { label: 'RUGI', badge: 'bg-red-100 text-red-700 border-red-200', text: 'text-red-600' }
-        : { label: 'IMPAS', badge: 'bg-slate-100 text-slate-700 border-slate-200', text: 'text-slate-800' };
-
-  const allCategoryOptions = Array.from(
-    new Set([
-      ...EXPENSE_CATEGORIES,
-      ...(summary.expenses_by_category ?? []).map((item) => item.category),
-    ])
-  );
+  function renderSignedAmount(amount: number) {
+    if (amount < 0) return `(${formatRupiah(Math.abs(amount))})`;
+    return formatRupiah(amount);
+  }
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-5 animate-posh-in">
       <FinanceSubNav />
 
       {/* Header & Action Buttons (Non-Print) */}
@@ -300,7 +752,11 @@ export function FinanceManager({
         <div>
           <h1 className="text-2xl font-bold text-slate-900">Laporan Laba Rugi &amp; Pengeluaran</h1>
           <p className="text-sm text-slate-600 mt-0.5">
-            Pantau omzet bersih, HPP, beban operasional, dan laba rugi toko secara otomatis.
+            Tersedia tampilan ringkas ala teraMedik dan{' '}
+            <span className="font-semibold text-emerald-700">
+              Format Terbaru 2027 (PSAK 118 / IFRS 18)
+            </span>{' '}
+            siap cetak A4 &amp; ekspor Excel.
           </p>
         </div>
 
@@ -320,7 +776,7 @@ export function FinanceManager({
             className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
           >
             <Printer className="h-3.5 w-3.5 text-slate-600" />
-            Print Laporan
+            Cetak A4
           </button>
           <button
             type="button"
@@ -333,7 +789,11 @@ export function FinanceManager({
             ) : (
               <Download className="h-3.5 w-3.5" />
             )}
-            {exporting ? 'Mengunduh .xlsx...' : 'Export Excel (.xlsx)'}
+            {exporting
+              ? 'Mengunduh .xlsx...'
+              : pnlFormat === 'psak118_2027'
+                ? 'Export Excel 2027 (.xlsx)'
+                : 'Export Excel (.xlsx)'}
           </button>
           {canManage && (
             <button
@@ -378,32 +838,61 @@ export function FinanceManager({
         </div>
       )}
 
-      {/* Filter Bar (Non-Print) */}
+      {/* Filter Bar & Format Switcher (Non-Print) */}
       <div className="rounded-2xl bg-white border border-slate-200 p-4 shadow-xs space-y-3 print:hidden">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span className="inline-flex items-center gap-1 text-xs font-medium text-slate-500 mr-1">
-            <Calendar className="h-3.5 w-3.5" />
-            Periode:
-          </span>
-          {[
-            { id: 'today', label: 'Hari Ini' },
-            { id: '7d', label: '7 Hari Terakhir' },
-            { id: '30d', label: '30 Hari Terakhir' },
-            { id: 'month', label: 'Bulan Ini' },
-          ].map((preset) => (
+        <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-2.5">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="inline-flex items-center gap-1 text-xs font-medium text-slate-500 mr-1">
+              <Calendar className="h-3.5 w-3.5" />
+              Periode:
+            </span>
+            {[
+              { id: 'today', label: 'Hari Ini' },
+              { id: '7d', label: '7 Hari Terakhir' },
+              { id: '30d', label: '30 Hari Terakhir' },
+              { id: 'month', label: 'Bulan Ini' },
+            ].map((preset) => (
+              <button
+                key={preset.id}
+                type="button"
+                onClick={() => applyPreset(preset.id as Exclude<DatePreset, 'custom'>)}
+                className={`rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors ${
+                  activePreset === preset.id
+                    ? 'bg-emerald-600 text-white'
+                    : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                }`}
+              >
+                {preset.label}
+              </button>
+            ))}
+          </div>
+
+          {/* Format Presentation Switcher */}
+          <div className="inline-flex items-center rounded-xl border border-slate-200 bg-slate-50 p-1 self-start md:self-auto">
             <button
-              key={preset.id}
               type="button"
-              onClick={() => applyPreset(preset.id as Exclude<DatePreset, 'custom'>)}
-              className={`rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors ${
-                activePreset === preset.id
-                  ? 'bg-emerald-600 text-white'
-                  : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+              onClick={() => setPnlFormat('psak118_2027')}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
+                pnlFormat === 'psak118_2027'
+                  ? 'bg-white text-emerald-700 shadow-2xs border border-emerald-200/80'
+                  : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              {preset.label}
+              <FileSpreadsheet className="h-3.5 w-3.5" />
+              Format Terbaru 2027 (PSAK 118)
             </button>
-          ))}
+            <button
+              type="button"
+              onClick={() => setPnlFormat('teramedik')}
+              className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
+                pnlFormat === 'teramedik'
+                  ? 'bg-white text-slate-900 shadow-2xs border border-slate-200'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Format Ringkas (teraMedik)
+            </button>
+          </div>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2.5">
@@ -469,12 +958,103 @@ export function FinanceManager({
             )}
           </div>
         </div>
+
+        {/* Penyesuaian Non-Operasi Opsional untuk PSAK 118 */}
+        {pnlFormat === 'psak118_2027' && (
+          <div className="pt-1 border-t border-slate-100">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => setShowPsakAdjustments((v) => !v)}
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-emerald-700"
+              >
+                <SlidersHorizontal className="h-3.5 w-3.5" />
+                {showPsakAdjustments
+                  ? 'Sembunyikan Penyesuaian Investasi / Pendanaan / PPh'
+                  : 'Tambah Penyesuaian Pos Investasi, Pendanaan, atau Estimasi PPh (Opsional)'}
+              </button>
+              {psakData.hasAdjustments && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAdjInvestingIncome('');
+                    setAdjFinancingCost('');
+                    setAdjIncomeTax('');
+                  }}
+                  className="text-xs font-semibold text-red-600 hover:underline"
+                >
+                  Reset Penyesuaian
+                </button>
+              )}
+            </div>
+
+            {showPsakAdjustments && (
+              <div className="mt-3 grid grid-cols-1 md:grid-cols-3 gap-3 rounded-xl border border-slate-200 bg-slate-50/60 p-3">
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                    Kategori Investasi — Pendapatan Bunga/Investasi (Rp)
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={adjInvestingIncome}
+                    onChange={(e) => setAdjInvestingIncome(e.target.value)}
+                    placeholder="0"
+                    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm tabular-nums text-slate-900 focus:border-emerald-500 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                    Kategori Pendanaan — Beban Bunga Pinjaman (Rp)
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={adjFinancingCost}
+                    onChange={(e) => setAdjFinancingCost(e.target.value)}
+                    placeholder="0"
+                    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm tabular-nums text-slate-900 focus:border-emerald-500 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <div className="flex items-center justify-between gap-2 mb-1">
+                    <label className="block text-[11px] font-semibold text-slate-600">
+                      Pajak Penghasilan — Beban PPh (Rp)
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => setAdjIncomeTax(String(Math.round(netSales * 0.005)))}
+                      className="text-[10px] font-semibold text-emerald-700 hover:underline"
+                    >
+                      Hitung PPh Final 0,5%
+                    </button>
+                  </div>
+                  <input
+                    type="number"
+                    min={0}
+                    value={adjIncomeTax}
+                    onChange={(e) => setAdjIncomeTax(e.target.value)}
+                    placeholder="0"
+                    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm tabular-nums text-slate-900 focus:border-emerald-500 focus:outline-none"
+                  />
+                </div>
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       {/* PRINTABLE REPORT AREA */}
       <div id="printable-finance-report" className="space-y-5 print:space-y-4">
         {/* Print-Only Formal Header */}
-        <PrintDocumentHeader title="Laporan Pengeluaran & Laba Rugi" store={store}>
+        <PrintDocumentHeader
+          title={
+            pnlFormat === 'psak118_2027'
+              ? 'Laporan Laba Rugi — Format Terbaru 2027 (PSAK 118 / IFRS 18)'
+              : 'Laporan Laba Rugi & Pengeluaran Operasional'
+          }
+          store={store}
+        >
           <p>
             Periode Laporan:{' '}
             <strong>
@@ -519,15 +1099,23 @@ export function FinanceManager({
           <div className="min-w-0 rounded-2xl bg-white border border-slate-200 p-4 shadow-xs break-inside-avoid print:border-slate-300 print:shadow-none print:p-3">
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-medium text-slate-500 print:text-slate-700">
-                Laba Kotor
+                {pnlFormat === 'psak118_2027' ? 'Laba / Rugi Operasi' : 'Laba Kotor'}
               </span>
               <TrendingUp className="h-4 w-4 shrink-0 text-blue-600 print:hidden" />
             </div>
             <p className="mt-2 text-lg font-bold text-blue-700 whitespace-nowrap tabular-nums print:text-slate-900">
-              {formatRupiah(grossProfit)}
+              {formatRupiah(pnlFormat === 'psak118_2027' ? psakData.operatingProfit : grossProfit)}
             </p>
             <p className="mt-0.5 text-[11px] text-slate-500 print:text-slate-600">
-              Margin: <strong>{formatPercent(grossMargin)}</strong>
+              {pnlFormat === 'psak118_2027' ? (
+                <>
+                  Laba Kotor: <strong>{formatPercent(grossMargin)}</strong>
+                </>
+              ) : (
+                <>
+                  Margin: <strong>{formatPercent(grossMargin)}</strong>
+                </>
+              )}
             </p>
           </div>
 
@@ -557,8 +1145,10 @@ export function FinanceManager({
                 {profitStatus.label}
               </span>
             </div>
-            <p className={`mt-2 text-lg font-extrabold whitespace-nowrap tabular-nums ${profitStatus.text}`}>
-              {formatRupiah(netProfit)}
+            <p
+              className={`mt-2 text-lg font-extrabold whitespace-nowrap tabular-nums ${profitStatus.text}`}
+            >
+              {formatRupiah(effectiveNetProfit)}
             </p>
             <p className="mt-0.5 text-[11px] text-slate-500 print:text-slate-600">
               Net Margin: <strong>{formatPercent(netMargin)}</strong>
@@ -566,119 +1156,440 @@ export function FinanceManager({
           </div>
         </div>
 
-        {/* P&L Breakdown + Category Breakdown Grid */}
-        <div className="grid grid-cols-1 xl:grid-cols-2 gap-5 print:grid-cols-1 print:gap-4">
-          {/* Structured P&L Statement */}
-          <div className="min-w-0 rounded-2xl bg-white border border-slate-200 p-5 shadow-xs space-y-3 break-inside-avoid print:border-slate-300 print:shadow-none print:p-4">
-            <h2 className="text-sm font-bold text-slate-900">Ringkasan Laporan Laba Rugi</h2>
-            <div className="space-y-2 text-sm">
-              <div className="flex items-start justify-between gap-4 py-1.5 border-b border-slate-100 print:border-slate-200">
-                <span className="min-w-0 text-slate-600 print:text-slate-800">
-                  Omzet Bersih (Non-Void)
-                </span>
-                <span className="shrink-0 whitespace-nowrap tabular-nums text-right font-semibold text-slate-900">
-                  {formatRupiah(netSales)}
-                </span>
-              </div>
-              <div className="flex items-start justify-between gap-4 py-1.5 border-b border-slate-100 print:border-slate-200">
-                <span className="min-w-0 text-slate-600 print:text-slate-800">
-                  Harga Pokok Penjualan (HPP / COGS)
-                </span>
-                <span className="shrink-0 whitespace-nowrap tabular-nums text-right font-semibold text-red-600 print:text-slate-900">
-                  -{formatRupiah(totalCogs)}
-                </span>
-              </div>
-              <div className="flex items-start justify-between gap-4 py-2 border-b border-slate-200 bg-slate-50/80 px-2.5 rounded-lg print:bg-slate-100 print:border-slate-300">
-                <span className="min-w-0 font-bold text-slate-800">
-                  Laba Kotor ({formatPercent(grossMargin)})
-                </span>
-                <span className="shrink-0 whitespace-nowrap tabular-nums text-right font-bold text-blue-700 print:text-slate-900">
-                  {formatRupiah(grossProfit)}
-                </span>
-              </div>
-              <div className="flex items-start justify-between gap-4 py-1.5 border-b border-slate-100 print:border-slate-200">
-                <span className="min-w-0 text-slate-600 print:text-slate-800">
-                  Total Pengeluaran Operasional
-                </span>
-                <span className="shrink-0 whitespace-nowrap tabular-nums text-right font-semibold text-red-600 print:text-slate-900">
-                  -{formatRupiah(totalExpenses)}
-                </span>
-              </div>
-              <div className="flex items-center justify-between gap-4 py-2.5 px-3 rounded-xl bg-slate-100/80 print:border print:border-slate-400">
-                <div className="min-w-0 flex flex-wrap items-center gap-2">
-                  <span className="font-bold text-slate-900">Laba / Rugi Bersih</span>
-                  <span
-                    className={`shrink-0 rounded-md border px-2 py-0.5 text-[10px] font-bold ${profitStatus.badge}`}
-                  >
-                    {profitStatus.label}
-                  </span>
-                </div>
-                <span
-                  className={`shrink-0 whitespace-nowrap tabular-nums text-right text-base font-extrabold ${profitStatus.text}`}
-                >
-                  {formatRupiah(netProfit)}
-                </span>
-              </div>
-              {Number(summary.total_tax || 0) > 0 && (
-                <p className="text-[11px] text-slate-500 pt-1 print:text-slate-700">
-                  * Pajak penjualan terkumpul pada periode ini: {formatRupiah(summary.total_tax)}{' '}
-                  (tidak dihitung sebagai omzet bersih).
-                </p>
-              )}
-            </div>
-          </div>
-
-          {/* Expense Breakdown by Category */}
-          <div className="min-w-0 rounded-2xl bg-white border border-slate-200 p-5 shadow-xs space-y-3 break-inside-avoid print:border-slate-300 print:shadow-none print:p-4">
-            <div className="flex items-center justify-between gap-3">
-              <div className="min-w-0 flex items-center gap-2">
-                <PieChart className="h-4 w-4 shrink-0 text-emerald-600 print:hidden" />
-                <h2 className="text-sm font-bold text-slate-900 truncate">
-                  Rincian Pengeluaran per Kategori
+        {/* ================================================================= */}
+        {/* LAPORAN LABA RUGI: FORMAT TERBARU 2027 (PSAK 118 / IFRS 18)        */}
+        {/* ================================================================= */}
+        {pnlFormat === 'psak118_2027' ? (
+          <div className="rounded-2xl bg-white border border-slate-200 shadow-xs overflow-hidden break-inside-avoid print:border-slate-300 print:shadow-none print:rounded-lg">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 bg-slate-50/80 px-5 py-3.5 print:bg-slate-100 print:border-slate-300">
+              <div>
+                <h2 className="text-sm font-bold text-slate-900">
+                  Laporan Laba Rugi — Format Terbaru 2027 (PSAK 118 / IFRS 18)
                 </h2>
+                <p className="text-[11px] text-slate-500 mt-0.5 print:text-slate-700">
+                  Pengelompokan terstandar: Kategori Operasi, Investasi, Pendanaan, dan Pajak
+                  Penghasilan beserta subtotal wajib.
+                </p>
               </div>
-              <span className="shrink-0 whitespace-nowrap tabular-nums text-xs font-bold text-slate-700">
-                {formatRupiah(totalExpenses)}
+              <span className="rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-800">
+                PSAK 118 · IFRS 18
               </span>
             </div>
 
-            {(summary.expenses_by_category ?? []).length === 0 ? (
-              <div className="py-8 text-center text-xs text-slate-500">
-                Belum ada pengeluaran tercatat pada periode ini.
-              </div>
-            ) : (
-              <div className="space-y-3">
-                {summary.expenses_by_category.map((item) => {
-                  const pct = totalExpenses > 0 ? Number(item.total) / totalExpenses : 0;
-                  return (
-                    <div key={item.category} className="space-y-1">
-                      <div className="flex items-baseline justify-between gap-3 text-xs">
-                        <span className="min-w-0 truncate font-semibold text-slate-800">
-                          {item.category}{' '}
-                          <span className="font-normal text-slate-400 print:text-slate-600">
-                            ({item.count}x)
-                          </span>
+            <div className="overflow-x-auto print:overflow-visible">
+              <table className="w-full text-left border-collapse text-sm">
+                <thead>
+                  <tr className="border-b border-slate-200 bg-white text-[11px] font-semibold uppercase tracking-wide text-slate-500 print:border-slate-300 print:text-slate-800">
+                    <th className="px-5 py-2.5 w-24">Kode</th>
+                    <th className="px-4 py-2.5">Uraian Pos Laba Rugi</th>
+                    <th className="px-4 py-2.5 text-right w-44">Nominal (Rp)</th>
+                    <th className="px-5 py-2.5 text-right w-24">% Omzet</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 print:divide-slate-200">
+                  {/* I. KATEGORI OPERASI */}
+                  <tr className="bg-slate-50/90 print:bg-slate-100">
+                    <td
+                      colSpan={4}
+                      className="px-5 py-2 text-xs font-bold uppercase tracking-wide text-slate-800"
+                    >
+                      I. Kategori Operasi (Operating)
+                    </td>
+                  </tr>
+                  {psakData.operatingRevenueItems.map((item, idx) => (
+                    <tr key={`op-rev-${idx}`} className="hover:bg-slate-50/50">
+                      <td className="px-5 py-2.5 font-mono text-xs text-slate-400">{item.code}</td>
+                      <td className="px-4 py-2.5 text-slate-800 font-medium">{item.label}</td>
+                      <td className="px-4 py-2.5 text-right font-semibold text-slate-900 tabular-nums whitespace-nowrap">
+                        {renderSignedAmount(item.amount)}
+                      </td>
+                      <td className="px-5 py-2.5 text-right text-xs text-slate-500 tabular-nums">
+                        {psakData.totalOperatingRevenue > 0
+                          ? formatPercent(item.amount / psakData.totalOperatingRevenue)
+                          : '-'}
+                      </td>
+                    </tr>
+                  ))}
+                  <tr className="hover:bg-slate-50/50">
+                    <td className="px-5 py-2.5 font-mono text-xs text-slate-400">5101</td>
+                    <td className="px-4 py-2.5 text-slate-700">Harga Pokok Penjualan (HPP / COGS)</td>
+                    <td className="px-4 py-2.5 text-right font-semibold text-red-600 print:text-slate-900 tabular-nums whitespace-nowrap">
+                      {renderSignedAmount(-totalCogs)}
+                    </td>
+                    <td className="px-5 py-2.5 text-right text-xs text-slate-500 tabular-nums">
+                      {psakData.totalOperatingRevenue > 0
+                        ? formatPercent(totalCogs / psakData.totalOperatingRevenue)
+                        : '-'}
+                    </td>
+                  </tr>
+                  <tr className="bg-slate-50/60 font-semibold">
+                    <td className="px-5 py-2" />
+                    <td className="px-4 py-2 text-slate-800">Laba Kotor (Gross Profit)</td>
+                    <td className="px-4 py-2 text-right text-blue-700 print:text-slate-900 tabular-nums whitespace-nowrap">
+                      {renderSignedAmount(psakData.psakGrossProfit)}
+                    </td>
+                    <td className="px-5 py-2 text-right text-xs text-slate-600 tabular-nums">
+                      {psakData.totalOperatingRevenue > 0
+                        ? formatPercent(psakData.psakGrossProfit / psakData.totalOperatingRevenue)
+                        : '-'}
+                    </td>
+                  </tr>
+
+                  {psakData.operatingExpenseItems.length === 0 ? (
+                    <tr>
+                      <td className="px-5 py-2 font-mono text-xs text-slate-300">5201</td>
+                      <td className="px-4 py-2 text-xs italic text-slate-400">
+                        Belum ada beban operasional pada periode ini
+                      </td>
+                      <td className="px-4 py-2 text-right text-xs text-slate-400 tabular-nums">
+                        Rp0
+                      </td>
+                      <td className="px-5 py-2 text-right text-xs text-slate-400">0%</td>
+                    </tr>
+                  ) : (
+                    psakData.operatingExpenseItems.map((item, idx) => (
+                      <tr key={`op-exp-${idx}`} className="hover:bg-slate-50/50">
+                        <td className="px-5 py-2 font-mono text-xs text-slate-400">{item.code}</td>
+                        <td className="px-4 py-2 text-slate-700 pl-7">{item.label}</td>
+                        <td className="px-4 py-2 text-right font-medium text-red-600 print:text-slate-900 tabular-nums whitespace-nowrap">
+                          {renderSignedAmount(item.amount)}
+                        </td>
+                        <td className="px-5 py-2 text-right text-xs text-slate-500 tabular-nums">
+                          {psakData.totalOperatingRevenue > 0
+                            ? formatPercent(Math.abs(item.amount) / psakData.totalOperatingRevenue)
+                            : '-'}
+                        </td>
+                      </tr>
+                    ))
+                  )}
+
+                  {/* SUBTOTAL WAJIB 1: LABA / RUGI OPERASI */}
+                  <tr className="border-y border-emerald-200/80 bg-emerald-50/50 print:bg-slate-100 print:border-slate-300">
+                    <td className="px-5 py-2.5" />
+                    <td className="px-4 py-2.5 font-bold text-slate-900">
+                      Laba / Rugi Operasi (Operating Profit / Loss)
+                    </td>
+                    <td className="px-4 py-2.5 text-right font-bold text-emerald-800 print:text-slate-900 tabular-nums whitespace-nowrap">
+                      {renderSignedAmount(psakData.operatingProfit)}
+                    </td>
+                    <td className="px-5 py-2.5 text-right text-xs font-semibold text-emerald-700 print:text-slate-800 tabular-nums">
+                      {psakData.totalOperatingRevenue > 0
+                        ? formatPercent(psakData.operatingProfit / psakData.totalOperatingRevenue)
+                        : '-'}
+                    </td>
+                  </tr>
+
+                  {/* II. KATEGORI INVESTASI */}
+                  <tr className="bg-slate-50/90 print:bg-slate-100">
+                    <td
+                      colSpan={4}
+                      className="px-5 py-2 text-xs font-bold uppercase tracking-wide text-slate-800"
+                    >
+                      II. Kategori Investasi (Investing)
+                    </td>
+                  </tr>
+                  {psakData.investingItems.length === 0 ? (
+                    <tr>
+                      <td className="px-5 py-2 font-mono text-xs text-slate-300">4201</td>
+                      <td className="px-4 py-2 text-xs italic text-slate-400">
+                        Tidak ada penghasilan / beban investasi tercatat (otomatis dari Jurnal Manual
+                        42xx / Investasi)
+                      </td>
+                      <td className="px-4 py-2 text-right text-xs text-slate-400 tabular-nums">
+                        Rp0
+                      </td>
+                      <td className="px-5 py-2 text-right text-xs text-slate-400">0%</td>
+                    </tr>
+                  ) : (
+                    psakData.investingItems.map((item, idx) => (
+                      <tr key={`inv-${idx}`} className="hover:bg-slate-50/50">
+                        <td className="px-5 py-2 font-mono text-xs text-slate-400">{item.code}</td>
+                        <td className="px-4 py-2 text-slate-700">{item.label}</td>
+                        <td
+                          className={`px-4 py-2 text-right font-medium tabular-nums whitespace-nowrap ${
+                            item.amount < 0 ? 'text-red-600' : 'text-emerald-700'
+                          } print:text-slate-900`}
+                        >
+                          {renderSignedAmount(item.amount)}
+                        </td>
+                        <td className="px-5 py-2 text-right text-xs text-slate-500 tabular-nums">
+                          {psakData.totalOperatingRevenue > 0
+                            ? formatPercent(item.amount / psakData.totalOperatingRevenue)
+                            : '-'}
+                        </td>
+                      </tr>
+                    ))
+                  )}
+
+                  {/* SUBTOTAL WAJIB 2: LABA / RUGI SEBELUM PENDANAAN & PAJAK PENGHASILAN */}
+                  <tr className="border-y border-slate-200 bg-slate-50 print:bg-slate-100 print:border-slate-300">
+                    <td className="px-5 py-2.5" />
+                    <td className="px-4 py-2.5 font-bold text-slate-900">
+                      Laba / Rugi Sebelum Pendanaan &amp; Pajak Penghasilan
+                    </td>
+                    <td className="px-4 py-2.5 text-right font-bold text-slate-900 tabular-nums whitespace-nowrap">
+                      {renderSignedAmount(psakData.profitBeforeFinancingAndTax)}
+                    </td>
+                    <td className="px-5 py-2.5 text-right text-xs font-semibold text-slate-700 tabular-nums">
+                      {psakData.totalOperatingRevenue > 0
+                        ? formatPercent(
+                            psakData.profitBeforeFinancingAndTax / psakData.totalOperatingRevenue
+                          )
+                        : '-'}
+                    </td>
+                  </tr>
+
+                  {/* III. KATEGORI PENDANAAN */}
+                  <tr className="bg-slate-50/90 print:bg-slate-100">
+                    <td
+                      colSpan={4}
+                      className="px-5 py-2 text-xs font-bold uppercase tracking-wide text-slate-800"
+                    >
+                      III. Kategori Pendanaan (Financing)
+                    </td>
+                  </tr>
+                  {psakData.financingItems.length === 0 ? (
+                    <tr>
+                      <td className="px-5 py-2 font-mono text-xs text-slate-300">5301</td>
+                      <td className="px-4 py-2 text-xs italic text-slate-400">
+                        Tidak ada beban bunga pinjaman / biaya pendanaan pada periode ini
+                      </td>
+                      <td className="px-4 py-2 text-right text-xs text-slate-400 tabular-nums">
+                        Rp0
+                      </td>
+                      <td className="px-5 py-2 text-right text-xs text-slate-400">0%</td>
+                    </tr>
+                  ) : (
+                    psakData.financingItems.map((item, idx) => (
+                      <tr key={`fin-${idx}`} className="hover:bg-slate-50/50">
+                        <td className="px-5 py-2 font-mono text-xs text-slate-400">{item.code}</td>
+                        <td className="px-4 py-2 text-slate-700">{item.label}</td>
+                        <td className="px-4 py-2 text-right font-medium text-red-600 print:text-slate-900 tabular-nums whitespace-nowrap">
+                          {renderSignedAmount(item.amount)}
+                        </td>
+                        <td className="px-5 py-2 text-right text-xs text-slate-500 tabular-nums">
+                          {psakData.totalOperatingRevenue > 0
+                            ? formatPercent(Math.abs(item.amount) / psakData.totalOperatingRevenue)
+                            : '-'}
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                  <tr className="bg-slate-50/60 font-semibold">
+                    <td className="px-5 py-2" />
+                    <td className="px-4 py-2 text-slate-800">
+                      Laba / Rugi Sebelum Pajak Penghasilan
+                    </td>
+                    <td className="px-4 py-2 text-right text-slate-900 tabular-nums whitespace-nowrap">
+                      {renderSignedAmount(psakData.profitBeforeTax)}
+                    </td>
+                    <td className="px-5 py-2 text-right text-xs text-slate-600 tabular-nums">
+                      {psakData.totalOperatingRevenue > 0
+                        ? formatPercent(psakData.profitBeforeTax / psakData.totalOperatingRevenue)
+                        : '-'}
+                    </td>
+                  </tr>
+
+                  {/* IV. KATEGORI PAJAK PENGHASILAN */}
+                  <tr className="bg-slate-50/90 print:bg-slate-100">
+                    <td
+                      colSpan={4}
+                      className="px-5 py-2 text-xs font-bold uppercase tracking-wide text-slate-800"
+                    >
+                      IV. Pajak Penghasilan (Income Taxes)
+                    </td>
+                  </tr>
+                  {psakData.incomeTaxItems.length === 0 ? (
+                    <tr>
+                      <td className="px-5 py-2 font-mono text-xs text-slate-300">5401</td>
+                      <td className="px-4 py-2 text-xs italic text-slate-400">
+                        Tidak ada beban Pajak Penghasilan (PPh) tercatat pada periode ini
+                      </td>
+                      <td className="px-4 py-2 text-right text-xs text-slate-400 tabular-nums">
+                        Rp0
+                      </td>
+                      <td className="px-5 py-2 text-right text-xs text-slate-400">0%</td>
+                    </tr>
+                  ) : (
+                    psakData.incomeTaxItems.map((item, idx) => (
+                      <tr key={`tax-${idx}`} className="hover:bg-slate-50/50">
+                        <td className="px-5 py-2 font-mono text-xs text-slate-400">{item.code}</td>
+                        <td className="px-4 py-2 text-slate-700">{item.label}</td>
+                        <td className="px-4 py-2 text-right font-medium text-red-600 print:text-slate-900 tabular-nums whitespace-nowrap">
+                          {renderSignedAmount(item.amount)}
+                        </td>
+                        <td className="px-5 py-2 text-right text-xs text-slate-500 tabular-nums">
+                          {psakData.totalOperatingRevenue > 0
+                            ? formatPercent(Math.abs(item.amount) / psakData.totalOperatingRevenue)
+                            : '-'}
+                        </td>
+                      </tr>
+                    ))
+                  )}
+
+                  {/* LABA / RUGI BERSIH AKHIR */}
+                  <tr className="border-t-2 border-slate-300 bg-emerald-50/70 print:bg-slate-100 print:border-slate-500">
+                    <td className="px-5 py-3.5" />
+                    <td className="px-4 py-3.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-sm font-extrabold text-slate-900">
+                          LABA / RUGI BERSIH PERIODE BERJALAN
                         </span>
-                        <span className="shrink-0 whitespace-nowrap tabular-nums text-right font-bold text-slate-900">
-                          {formatRupiah(item.total)}{' '}
-                          <span className="font-normal text-slate-500 print:text-slate-700">
-                            ({formatPercent(pct)})
-                          </span>
+                        <span
+                          className={`rounded-md border px-2 py-0.5 text-[10px] font-bold ${profitStatus.badge}`}
+                        >
+                          {profitStatus.label}
                         </span>
                       </div>
-                      <div className="h-2 w-full rounded-full bg-slate-100 overflow-hidden print:border print:border-slate-200">
-                        <div
-                          className="h-full rounded-full bg-emerald-500 print:bg-slate-700"
-                          style={{ width: `${Math.min(100, Math.max(2, pct * 100))}%` }}
-                        />
-                      </div>
-                    </div>
-                  );
-                })}
+                    </td>
+                    <td
+                      className={`px-4 py-3.5 text-right text-base font-extrabold tabular-nums whitespace-nowrap ${profitStatus.text}`}
+                    >
+                      {renderSignedAmount(psakData.psakNetProfit)}
+                    </td>
+                    <td className="px-5 py-3.5 text-right text-xs font-bold text-slate-800 tabular-nums">
+                      {psakData.totalOperatingRevenue > 0
+                        ? formatPercent(psakData.psakNetProfit / psakData.totalOperatingRevenue)
+                        : '-'}
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            {Number(summary.total_tax || 0) > 0 && (
+              <div className="border-t border-slate-100 px-5 py-2.5 text-[11px] text-slate-500 bg-slate-50/40">
+                * Catatan: Pajak penjualan (PB1/PPN) terkumpul sebesar{' '}
+                <strong className="text-slate-700">{formatRupiah(summary.total_tax)}</strong>{' '}
+                dicatat pada Kewajiban Pajak (bukan omzet bersih maupun PPh).
               </div>
             )}
           </div>
-        </div>
+        ) : (
+          /* ================================================================= */
+          /* FORMAT RINGKAS (teraMedik) — P&L + Category Breakdown             */
+          /* ================================================================= */
+          <div className="grid grid-cols-1 xl:grid-cols-2 gap-5 print:grid-cols-1 print:gap-4">
+            {/* Structured P&L Statement */}
+            <div className="min-w-0 rounded-2xl bg-white border border-slate-200 p-5 shadow-xs space-y-3 break-inside-avoid print:border-slate-300 print:shadow-none print:p-4">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-sm font-bold text-slate-900">
+                  Ringkasan Laporan Laba Rugi (teraMedik Style)
+                </h2>
+                <span className="text-[11px] font-medium text-slate-500">Ringkas</span>
+              </div>
+              <div className="space-y-2 text-sm">
+                <div className="flex items-start justify-between gap-4 py-1.5 border-b border-slate-100 print:border-slate-200">
+                  <span className="min-w-0 text-slate-600 print:text-slate-800">
+                    <span className="font-mono text-xs text-slate-400 mr-2">4101</span>
+                    Omzet Bersih (Non-Void)
+                  </span>
+                  <span className="shrink-0 whitespace-nowrap tabular-nums text-right font-semibold text-slate-900">
+                    {formatRupiah(netSales)}
+                  </span>
+                </div>
+                <div className="flex items-start justify-between gap-4 py-1.5 border-b border-slate-100 print:border-slate-200">
+                  <span className="min-w-0 text-slate-600 print:text-slate-800">
+                    <span className="font-mono text-xs text-slate-400 mr-2">5101</span>
+                    Harga Pokok Penjualan (HPP / COGS)
+                  </span>
+                  <span className="shrink-0 whitespace-nowrap tabular-nums text-right font-semibold text-red-600 print:text-slate-900">
+                    -{formatRupiah(totalCogs)}
+                  </span>
+                </div>
+                <div className="flex items-start justify-between gap-4 py-2 border-b border-slate-200 bg-slate-50/80 px-2.5 rounded-lg print:bg-slate-100 print:border-slate-300">
+                  <span className="min-w-0 font-bold text-slate-800">
+                    Laba Kotor ({formatPercent(grossMargin)})
+                  </span>
+                  <span className="shrink-0 whitespace-nowrap tabular-nums text-right font-bold text-blue-700 print:text-slate-900">
+                    {formatRupiah(grossProfit)}
+                  </span>
+                </div>
+                <div className="flex items-start justify-between gap-4 py-1.5 border-b border-slate-100 print:border-slate-200">
+                  <span className="min-w-0 text-slate-600 print:text-slate-800">
+                    <span className="font-mono text-xs text-slate-400 mr-2">5201</span>
+                    Total Pengeluaran Operasional
+                  </span>
+                  <span className="shrink-0 whitespace-nowrap tabular-nums text-right font-semibold text-red-600 print:text-slate-900">
+                    -{formatRupiah(totalExpenses)}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-4 py-2.5 px-3 rounded-xl bg-slate-100/80 print:border print:border-slate-400">
+                  <div className="min-w-0 flex flex-wrap items-center gap-2">
+                    <span className="font-bold text-slate-900">Laba / Rugi Bersih</span>
+                    <span
+                      className={`shrink-0 rounded-md border px-2 py-0.5 text-[10px] font-bold ${profitStatus.badge}`}
+                    >
+                      {profitStatus.label}
+                    </span>
+                  </div>
+                  <span
+                    className={`shrink-0 whitespace-nowrap tabular-nums text-right text-base font-extrabold ${profitStatus.text}`}
+                  >
+                    {formatRupiah(baseNetProfit)}
+                  </span>
+                </div>
+                {Number(summary.total_tax || 0) > 0 && (
+                  <p className="text-[11px] text-slate-500 pt-1 print:text-slate-700">
+                    * Pajak penjualan terkumpul pada periode ini: {formatRupiah(summary.total_tax)}{' '}
+                    (tidak dihitung sebagai omzet bersih).
+                  </p>
+                )}
+              </div>
+            </div>
+
+            {/* Expense Breakdown by Category */}
+            <div className="min-w-0 rounded-2xl bg-white border border-slate-200 p-5 shadow-xs space-y-3 break-inside-avoid print:border-slate-300 print:shadow-none print:p-4">
+              <div className="flex items-center justify-between gap-3">
+                <div className="min-w-0 flex items-center gap-2">
+                  <PieChart className="h-4 w-4 shrink-0 text-emerald-600 print:hidden" />
+                  <h2 className="text-sm font-bold text-slate-900 truncate">
+                    Rincian Pengeluaran per Kategori
+                  </h2>
+                </div>
+                <span className="shrink-0 whitespace-nowrap tabular-nums text-xs font-bold text-slate-700">
+                  {formatRupiah(totalExpenses)}
+                </span>
+              </div>
+
+              {(summary.expenses_by_category ?? []).length === 0 ? (
+                <div className="py-8 text-center text-xs text-slate-500">
+                  Belum ada pengeluaran tercatat pada periode ini.
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {summary.expenses_by_category.map((item) => {
+                    const pct = totalExpenses > 0 ? Number(item.total) / totalExpenses : 0;
+                    return (
+                      <div key={item.category} className="space-y-1">
+                        <div className="flex items-baseline justify-between gap-3 text-xs">
+                          <span className="min-w-0 truncate font-semibold text-slate-800">
+                            {item.category}{' '}
+                            <span className="font-normal text-slate-400 print:text-slate-600">
+                              ({item.count}x)
+                            </span>
+                          </span>
+                          <span className="shrink-0 whitespace-nowrap tabular-nums text-right font-bold text-slate-900">
+                            {formatRupiah(item.total)}{' '}
+                            <span className="font-normal text-slate-500 print:text-slate-700">
+                              ({formatPercent(pct)})
+                            </span>
+                          </span>
+                        </div>
+                        <div className="h-2 w-full rounded-full bg-slate-100 overflow-hidden print:border print:border-slate-200">
+                          <div
+                            className="h-full rounded-full bg-emerald-500 print:bg-slate-700"
+                            style={{ width: `${Math.min(100, Math.max(2, pct * 100))}%` }}
+                          />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
 
         {/* Expenses List */}
         <div className="space-y-3">

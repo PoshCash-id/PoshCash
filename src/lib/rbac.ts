@@ -64,7 +64,9 @@ export function canAccessPath(
     pathname === '/ingredients' ||
     pathname.startsWith('/ingredients/') ||
     pathname === '/products/stock-card' ||
-    pathname.startsWith('/products/stock-card/')
+    pathname.startsWith('/products/stock-card/') ||
+    pathname === '/purchases/procurement' ||
+    pathname.startsWith('/purchases/procurement/')
   );
 }
 
@@ -88,7 +90,7 @@ export const ROLE_META: Record<
   },
   produksi: {
     label: 'Produksi',
-    shortDesc: 'Kelola bahan baku, resep/BOM, cetak stok menu jadi, & kartu stok.',
+    shortDesc: 'Kelola bahan baku, resep/BOM, stok jadi, permintaan pembelian & distribusi.',
     badgeClass: 'bg-blue-50 text-blue-700 border-blue-200',
   },
 };
