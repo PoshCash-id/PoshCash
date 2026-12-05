@@ -65,7 +65,7 @@ export function GeneralLedgerManager({
   }
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-5 animate-posh-in">
       <FinanceSubNav />
 
       {/* Header Non-Print */}
@@ -155,7 +155,10 @@ export function GeneralLedgerManager({
 
       {/* Printable Ledger */}
       {report && (
-        <div id="printable-ledger-report" className="space-y-4">
+        <div
+          id="printable-ledger-report"
+          className={`space-y-4 transition-opacity ${loading ? 'opacity-60' : 'opacity-100'}`}
+        >
           <PrintDocumentHeader title="Buku Besar (General Ledger)" store={store}>
             <p>
               Akun:{' '}

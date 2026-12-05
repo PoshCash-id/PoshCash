@@ -20,6 +20,7 @@ import {
   AlertCircle,
   Loader2,
   PieChart,
+  X,
 } from 'lucide-react';
 import { formatDateID, formatNumber, formatPercent, formatRupiah } from '@/lib/format';
 import type { Expense, FinanceSummary, Store, StoreRole } from '@/types/database';
@@ -454,8 +455,18 @@ export function FinanceManager({
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
               placeholder="Cari catatan pengeluaran..."
-              className="w-full rounded-xl border border-slate-300 bg-white pl-10 pr-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+              className="w-full rounded-xl border border-slate-200 bg-slate-50/40 pl-10 pr-8 py-2 text-sm text-slate-900 placeholder:text-slate-400 hover:border-slate-300 focus:bg-white focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/15"
             />
+            {searchInput && (
+              <button
+                type="button"
+                onClick={() => setSearchInput('')}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+                aria-label="Hapus pencarian pengeluaran"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
           </div>
         </div>
       </div>
@@ -681,9 +692,20 @@ export function FinanceManager({
           </div>
 
           {loading && expenses.length === 0 ? (
-            <div className="rounded-2xl bg-white border border-slate-200 p-10 flex items-center justify-center gap-2 text-sm text-slate-500">
-              <Loader2 className="h-5 w-5 animate-spin text-emerald-600" />
-              <span>Memuat data pengeluaran...</span>
+            <div
+              className="rounded-2xl bg-white border border-slate-200/90 shadow-2xs overflow-hidden divide-y divide-slate-100 animate-pulse"
+              role="status"
+              aria-label="Memuat data pengeluaran..."
+            >
+              {[0, 1, 2, 3].map((row) => (
+                <div key={row} className="px-4 py-3.5 flex items-center justify-between gap-4">
+                  <div className="space-y-1.5 flex-1">
+                    <div className="h-4 w-32 rounded bg-slate-200/80" />
+                    <div className="h-3 w-48 max-w-[70%] rounded bg-slate-100" />
+                  </div>
+                  <div className="h-5 w-24 rounded bg-slate-200/80" />
+                </div>
+              ))}
             </div>
           ) : expenses.length === 0 ? (
             <div className="rounded-2xl bg-white border border-dashed border-slate-300 p-10 text-center">
@@ -776,7 +798,7 @@ export function FinanceManager({
                           {formatDateID(`${exp.expense_date}T00:00:00+07:00`)}
                         </p>
                       </div>
-                      <p className="text-sm font-bold text-slate-900">
+                      <p className="text-sm font-bold text-slate-900 tabular-nums whitespace-nowrap">
                         {formatRupiah(exp.amount)}
                       </p>
                     </div>

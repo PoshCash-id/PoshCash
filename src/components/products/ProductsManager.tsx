@@ -18,6 +18,7 @@ import {
   Layers,
   Truck,
   SlidersHorizontal,
+  X,
 } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { formatNumber, formatPercent, formatRupiah } from '@/lib/format';
@@ -154,11 +155,11 @@ export function ProductsManager({
   }
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-5 animate-posh-in">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">Produk &amp; Stok</h1>
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900">Produk &amp; Stok</h1>
           <p className="text-sm text-slate-600 mt-0.5">
             Kelola katalog jualan, HPP (modal), margin, dan restock harian toko Anda.
           </p>
@@ -246,7 +247,7 @@ export function ProductsManager({
       )}
 
       {/* Filter & Search Bar */}
-      <div className="rounded-2xl bg-white border border-slate-200 p-4 shadow-xs space-y-3">
+      <div className="rounded-2xl bg-white border border-slate-200/90 p-4 shadow-2xs space-y-3">
         <div className="flex flex-col sm:flex-row gap-3">
           <div className="relative flex-1">
             <Search className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
@@ -255,14 +256,24 @@ export function ProductsManager({
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Cari nama produk atau SKU..."
-              className="w-full rounded-xl border border-slate-300 bg-white pl-10 pr-3.5 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+              className="w-full rounded-xl border border-slate-200 bg-slate-50/40 pl-10 pr-9 py-2 text-sm text-slate-900 placeholder:text-slate-400 hover:border-slate-300 focus:bg-white focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/15"
             />
+            {search && (
+              <button
+                type="button"
+                onClick={() => setSearch('')}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+                aria-label="Hapus pencarian produk"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
           </div>
 
           <select
             value={selectedCategoryId}
             onChange={(e) => setSelectedCategoryId(e.target.value)}
-            className="sm:w-52 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-800 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+            className="sm:w-52 rounded-xl border border-slate-200 bg-slate-50/40 px-3.5 py-2 text-sm text-slate-800 hover:border-slate-300 focus:bg-white focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/15"
           >
             <option value="all">Semua Kategori</option>
             {categories.map((cat) => (
@@ -339,13 +350,13 @@ export function ProductsManager({
                           {getCategoryLabel(product)}
                         </span>
                       </td>
-                      <td className="px-4 py-3 text-right text-slate-600">
+                      <td className="px-4 py-3 text-right text-slate-600 tabular-nums whitespace-nowrap">
                         {formatRupiah(product.cost_price)}
                       </td>
-                      <td className="px-4 py-3 text-right font-semibold text-slate-900">
+                      <td className="px-4 py-3 text-right font-semibold text-slate-900 tabular-nums whitespace-nowrap">
                         {formatRupiah(product.selling_price)}
                       </td>
-                      <td className="px-4 py-3 text-right">
+                      <td className="px-4 py-3 text-right tabular-nums whitespace-nowrap">
                         <p
                           className={`font-semibold ${
                             marginRp < 0 ? 'text-red-600' : 'text-emerald-700'
@@ -449,7 +460,7 @@ export function ProductsManager({
                     <div className="shrink-0">{renderStockBadge(product)}</div>
                   </div>
 
-                  <div className="grid grid-cols-3 gap-2 rounded-xl bg-slate-50 p-2.5 text-xs">
+                  <div className="grid grid-cols-3 gap-2 rounded-xl bg-slate-50 p-2.5 text-xs tabular-nums">
                     <div>
                       <p className="text-slate-500">Modal (HPP)</p>
                       <p className="font-semibold text-slate-700">

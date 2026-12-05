@@ -16,6 +16,8 @@ import {
   Truck,
   Wallet,
   ChefHat,
+  ClipboardList,
+  X,
 } from 'lucide-react';
 import { formatNumber, formatRupiah } from '@/lib/format';
 import type { Ingredient, ProductRecipe, Store, StoreRole } from '@/types/database';
@@ -56,6 +58,7 @@ export function IngredientsManager({
   const storeId = store.id;
   const canManage = role === 'owner' || role === 'admin' || role === 'produksi';
   const canBuyFromSupplier = role === 'owner' || role === 'admin';
+  const isProduksi = role === 'produksi';
 
   const [activeTab, setActiveTab] = useState<ActiveTab>('ingredients');
   const [ingredients, setIngredients] = useState<Ingredient[]>(initialIngredients);
@@ -216,20 +219,30 @@ export function IngredientsManager({
   }
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-5 animate-posh-in">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900">
             Bahan Baku, Resep &amp; Produksi
           </h1>
           <p className="text-sm text-slate-600 mt-0.5">
-            Kelola bahan mentah, konversi satuan, susun resep menu (BOM) dengan HPP otomatis, dan
-            produksi stok barang jadi.
+            {isProduksi
+              ? 'Pantau stok bahan mentah, susun takaran resep (BOM), dan proses produksi menu jadi ke stok.'
+              : 'Kelola bahan mentah, konversi satuan, susun resep menu (BOM) dengan HPP otomatis, dan produksi stok barang jadi.'}
           </p>
         </div>
 
         <div className="flex flex-wrap gap-2">
+          {isProduksi && (
+            <Link
+              href="/products/stock-card"
+              className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
+            >
+              <ClipboardList className="h-4 w-4 text-emerald-600" />
+              Kartu Stok Jadi
+            </Link>
+          )}
           {canBuyFromSupplier && (
             <Link
               href="/purchases"
@@ -246,7 +259,7 @@ export function IngredientsManager({
                 setEditingIngredient(null);
                 setShowFormModal(true);
               }}
-              className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-emerald-700 transition-colors"
+              className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white shadow-2xs hover:bg-emerald-700 active:scale-[0.99] transition-colors"
             >
               <Plus className="h-4 w-4" />
               Tambah Bahan Baku
@@ -393,7 +406,7 @@ export function IngredientsManager({
           </div>
 
           {/* Filter Bar */}
-          <div className="rounded-2xl bg-white border border-slate-200 p-4 shadow-xs">
+          <div className="rounded-2xl bg-white border border-slate-200/90 p-4 shadow-2xs">
             <div className="flex flex-col sm:flex-row gap-3">
               <div className="relative flex-1">
                 <Search className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
@@ -402,13 +415,23 @@ export function IngredientsManager({
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                   placeholder="Cari nama bahan baku..."
-                  className="w-full rounded-xl border border-slate-300 bg-white pl-10 pr-3.5 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none"
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50/40 pl-10 pr-9 py-2 text-sm text-slate-900 placeholder:text-slate-400 hover:border-slate-300 focus:bg-white focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/15"
                 />
+                {search && (
+                  <button
+                    type="button"
+                    onClick={() => setSearch('')}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+                    aria-label="Hapus pencarian bahan baku"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                )}
               </div>
               <select
                 value={categoryFilter}
                 onChange={(e) => setCategoryFilter(e.target.value)}
-                className="sm:w-52 rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm text-slate-800 focus:border-emerald-500 focus:outline-none"
+                className="sm:w-52 rounded-xl border border-slate-200 bg-slate-50/40 px-3.5 py-2 text-sm text-slate-800 hover:border-slate-300 focus:bg-white focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/15"
               >
                 <option value="all">Semua Kategori</option>
                 {categoryOptions.map((cat) => (

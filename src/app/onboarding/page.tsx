@@ -2,7 +2,6 @@
 
 import { useEffect, useState, type FormEvent } from 'react';
 import {
-  Store,
   Building2,
   Phone,
   FileText,
@@ -10,9 +9,11 @@ import {
   AlertCircle,
   CheckCircle2,
   LogOut,
+  ArrowRight,
 } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { getDefaultRouteForRole } from '@/lib/rbac';
+import { AuthMinimalBackdrop } from '@/components/auth/AuthMinimalBackdrop';
 
 interface CreateStoreApiResponse {
   ok?: boolean;
@@ -148,9 +149,9 @@ export default function OnboardingPage() {
 
   if (checkingSession) {
     return (
-      <main className="min-h-screen flex items-center justify-center bg-slate-50 px-4">
-        <div className="flex items-center gap-2.5 text-sm text-slate-600">
-          <Loader2 className="h-5 w-5 animate-spin text-emerald-600" />
+      <main className="min-h-screen flex items-center justify-center bg-[#f7faf9] px-4">
+        <div className="flex items-center gap-2.5 rounded-full border border-slate-200 bg-white px-4 py-2.5 text-sm text-slate-600 shadow-xs">
+          <Loader2 className="h-4 w-4 animate-spin text-emerald-600" />
           <span>Memeriksa sesi akun Anda...</span>
         </div>
       </main>
@@ -158,117 +159,129 @@ export default function OnboardingPage() {
   }
 
   return (
-    <main className="min-h-screen flex items-center justify-center bg-slate-50 px-4 py-10">
-      <div className="w-full max-w-lg">
-        <div className="flex items-center justify-between mb-4">
-          <p className="text-xs text-slate-500 truncate pr-2">
-            {userEmail ? `Masuk sebagai ${userEmail}` : ''}
+    <AuthMinimalBackdrop
+      maxWidthClass="max-w-lg"
+      title="Buat Toko Pertama Anda"
+      subtitle="Akun Anda otomatis terdaftar sebagai Owner dengan masa uji coba gratis 14 hari."
+      topSlot={
+        <div className="flex items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-white/85 px-3.5 py-2 backdrop-blur-xs">
+          <p className="text-xs text-slate-600 truncate">
+            {userEmail ? (
+              <>
+                Masuk sebagai <span className="font-semibold text-slate-800">{userEmail}</span>
+              </>
+            ) : (
+              ''
+            )}
           </p>
           <button
             type="button"
             onClick={handleLogout}
-            className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-200/70 transition-colors shrink-0"
+            className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900 shrink-0"
           >
             <LogOut className="h-3.5 w-3.5" />
-            Keluar Akun
+            Keluar
           </button>
         </div>
+      }
+    >
+      {error && (
+        <div
+          role="alert"
+          className="mb-5 flex items-start gap-2.5 rounded-xl border border-red-200 bg-red-50/90 px-3.5 py-3 text-sm text-red-700 animate-posh-in"
+        >
+          <AlertCircle className="h-4 w-4 mt-0.5 shrink-0" />
+          <span>{error}</span>
+        </div>
+      )}
 
-        <div className="text-center mb-6">
-          <div className="inline-flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-600 text-white shadow-sm mb-3">
-            <Store className="h-7 w-7" />
+      {success && (
+        <div
+          role="status"
+          className="mb-5 flex items-start gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50/90 px-3.5 py-3 text-sm text-emerald-800 animate-posh-in"
+        >
+          <CheckCircle2 className="h-4 w-4 mt-0.5 shrink-0" />
+          <span>{success}</span>
+        </div>
+      )}
+
+      <form onSubmit={handleSubmit} className="space-y-4">
+        <div>
+          <label htmlFor="storeName" className="block text-xs font-semibold text-slate-700 mb-1.5">
+            Nama Toko / Usaha <span className="text-red-500">*</span>
+          </label>
+          <div className="relative">
+            <Building2 className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+            <input
+              id="storeName"
+              type="text"
+              required
+              autoFocus
+              value={storeName}
+              onChange={(e) => setStoreName(e.target.value)}
+              placeholder="Contoh: Kopi Nusantara / Toko Sembako Berkah"
+              className="w-full rounded-xl border border-slate-200 bg-slate-50/40 pl-10 pr-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 hover:border-slate-300 focus:bg-white focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/15 transition-colors"
+            />
           </div>
-          <h1 className="text-2xl font-bold text-slate-900">Buat Toko Pertama Anda</h1>
-          <p className="mt-1.5 text-sm text-slate-600">
-            Akun Anda akan otomatis terdaftar sebagai{' '}
-            <span className="font-semibold text-slate-800">Owner</span> toko ini.
-          </p>
         </div>
 
-        <div className="rounded-2xl bg-white border border-slate-200 p-6 sm:p-8 shadow-sm">
-          {error && (
-            <div className="mb-5 flex items-start gap-2.5 rounded-xl border border-red-200 bg-red-50 px-3.5 py-3 text-sm text-red-700">
-              <AlertCircle className="h-4 w-4 mt-0.5 shrink-0" />
-              <span>{error}</span>
-            </div>
-          )}
-
-          {success && (
-            <div className="mb-5 flex items-start gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-3 text-sm text-emerald-800">
-              <CheckCircle2 className="h-4 w-4 mt-0.5 shrink-0" />
-              <span>{success}</span>
-            </div>
-          )}
-
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <div>
-              <label htmlFor="storeName" className="block text-sm font-medium text-slate-700 mb-1.5">
-                Nama Toko / Usaha <span className="text-red-500">*</span>
-              </label>
-              <div className="relative">
-                <Building2 className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
-                <input
-                  id="storeName"
-                  type="text"
-                  required
-                  value={storeName}
-                  onChange={(e) => setStoreName(e.target.value)}
-                  placeholder="Contoh: Warkop Lenggang / Toko Sembako Berkah"
-                  className="w-full rounded-xl border border-slate-300 bg-white pl-10 pr-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
-                />
-              </div>
-            </div>
-
-            <div>
-              <label
-                htmlFor="businessNote"
-                className="block text-sm font-medium text-slate-700 mb-1.5"
-              >
-                Jenis Usaha / Alamat Singkat{' '}
-                <span className="text-slate-400 font-normal">(opsional)</span>
-              </label>
-              <div className="relative">
-                <FileText className="pointer-events-none absolute left-3.5 top-3 h-4 w-4 text-slate-400" />
-                <textarea
-                  id="businessNote"
-                  rows={2}
-                  value={businessNote}
-                  onChange={(e) => setBusinessNote(e.target.value)}
-                  placeholder="Contoh: Kedai Kopi & Makanan Ringan — Jl. Merdeka No. 12"
-                  className="w-full rounded-xl border border-slate-300 bg-white pl-10 pr-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
-                />
-              </div>
-            </div>
-
-            <div>
-              <label htmlFor="phone" className="block text-sm font-medium text-slate-700 mb-1.5">
-                Nomor WhatsApp / Telepon Toko{' '}
-                <span className="text-slate-400 font-normal">(opsional)</span>
-              </label>
-              <div className="relative">
-                <Phone className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
-                <input
-                  id="phone"
-                  type="tel"
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                  placeholder="Contoh: 0812-3456-7890"
-                  className="w-full rounded-xl border border-slate-300 bg-white pl-10 pr-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
-                />
-              </div>
-            </div>
-
-            <button
-              type="submit"
-              disabled={loading || Boolean(success)}
-              className="mt-2 w-full inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-3 text-sm font-semibold text-white shadow-sm hover:bg-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-500/40 disabled:opacity-60 disabled:cursor-not-allowed transition-colors"
-            >
-              {loading && <Loader2 className="h-4 w-4 animate-spin" />}
-              {loading ? 'Menyiapkan Toko Anda...' : 'Buat Toko & Mulai Berjualan'}
-            </button>
-          </form>
+        <div>
+          <label
+            htmlFor="businessNote"
+            className="block text-xs font-semibold text-slate-700 mb-1.5"
+          >
+            Jenis Usaha / Alamat Singkat{' '}
+            <span className="text-slate-400 font-normal">(opsional)</span>
+          </label>
+          <div className="relative">
+            <FileText className="pointer-events-none absolute left-3.5 top-3 h-4 w-4 text-slate-400" />
+            <textarea
+              id="businessNote"
+              rows={2}
+              value={businessNote}
+              onChange={(e) => setBusinessNote(e.target.value)}
+              placeholder="Contoh: Kedai Kopi & Makanan Ringan — Jl. Merdeka No. 12"
+              className="w-full rounded-xl border border-slate-200 bg-slate-50/40 pl-10 pr-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 hover:border-slate-300 focus:bg-white focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/15 transition-colors"
+            />
+          </div>
         </div>
-      </div>
-    </main>
+
+        <div>
+          <label htmlFor="phone" className="block text-xs font-semibold text-slate-700 mb-1.5">
+            Nomor WhatsApp / Telepon Toko{' '}
+            <span className="text-slate-400 font-normal">(opsional)</span>
+          </label>
+          <div className="relative">
+            <Phone className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+            <input
+              id="phone"
+              type="tel"
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
+              placeholder="Contoh: 0812-3456-7890"
+              className="w-full rounded-xl border border-slate-200 bg-slate-50/40 pl-10 pr-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 hover:border-slate-300 focus:bg-white focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/15 transition-colors"
+            />
+          </div>
+        </div>
+
+        <button
+          type="submit"
+          disabled={loading || Boolean(success)}
+          className="mt-2 w-full inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-3 text-sm font-semibold text-white shadow-xs hover:bg-emerald-700 active:scale-[0.99] focus:outline-none focus:ring-2 focus:ring-emerald-500/35 disabled:opacity-60 disabled:cursor-not-allowed"
+        >
+          {loading ? (
+            <>
+              <Loader2 className="h-4 w-4 animate-spin" />
+              <span>Menyiapkan Toko Anda...</span>
+            </>
+          ) : (
+            <>
+              <span>Buat Toko &amp; Mulai Berjualan</span>
+              <ArrowRight className="h-4 w-4" />
+            </>
+          )}
+        </button>
+      </form>
+    </AuthMinimalBackdrop>
   );
 }

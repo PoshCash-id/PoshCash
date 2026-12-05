@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
   Search,
@@ -22,6 +22,9 @@ import {
   PauseCircle,
   SlidersHorizontal,
   X,
+  ChevronDown,
+  ChevronUp,
+  UserRound,
 } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { formatNumber, formatRupiah } from '@/lib/format';
@@ -111,11 +114,35 @@ export function PosTerminal({
   const [variantModalProduct, setVariantModalProduct] = useState<Product | null>(null);
 
   const [mobileCartOpen, setMobileCartOpen] = useState(false);
+  const [showOrderExtras, setShowOrderExtras] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [refreshingStock, setRefreshingStock] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [completedReceipt, setCompletedReceipt] = useState<CheckoutReceiptResult | null>(null);
+
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Pintasan keyboard '/' untuk langsung fokus ke kolom cari produk di desktop
+  useEffect(() => {
+    function handleKeyDown(e: KeyboardEvent) {
+      const target = e.target as HTMLElement | null;
+      const isTyping =
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable);
+      if (e.key === '/' && !isTyping && !e.metaKey && !e.ctrlKey && !e.altKey) {
+        e.preventDefault();
+        searchInputRef.current?.focus();
+      } else if (e.key === 'Escape' && mobileCartOpen) {
+        setMobileCartOpen(false);
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [mobileCartOpen]);
 
   const productMap = useMemo(() => {
     const map = new Map<string, Product>();
@@ -144,6 +171,20 @@ export function PosTerminal({
     initialCategories.forEach((c) => map.set(c.id, c.name));
     return map;
   }, [initialCategories]);
+
+  const categoryCountMap = useMemo(() => {
+    const map = new Map<string, number>();
+    let uncategorized = 0;
+    for (const p of products) {
+      if (p.category_id) {
+        map.set(p.category_id, (map.get(p.category_id) ?? 0) + 1);
+      } else {
+        uncategorized += 1;
+      }
+    }
+    map.set('uncategorized', uncategorized);
+    return map;
+  }, [products]);
 
   // Total qty di keranjang per productId (agregat semua varian untuk validasi stok)
   const cartQtyByProductMap = useMemo(() => {
@@ -220,6 +261,26 @@ export function PosTerminal({
   const amountPaid = paymentMethod === 'cash' ? Number(amountPaidInput) || 0 : totalAmount;
   const changeAmount = paymentMethod === 'cash' ? amountPaid - totalAmount : 0;
   const isCashInsufficient = paymentMethod === 'cash' && amountPaid < totalAmount;
+
+  const smartQuickCashAmounts = useMemo(() => {
+    if (totalAmount <= 0) return QUICK_CASH_AMOUNTS;
+    const candidates = new Set<number>();
+    for (const preset of QUICK_CASH_AMOUNTS) {
+      if (preset > totalAmount) candidates.add(preset);
+    }
+    const roundUnits = [10000, 20000, 50000, 100000];
+    for (const unit of roundUnits) {
+      const rounded = Math.ceil(totalAmount / unit) * unit;
+      if (rounded > totalAmount) candidates.add(rounded);
+    }
+    return Array.from(candidates)
+      .sort((a, b) => a - b)
+      .slice(0, 4);
+  }, [totalAmount]);
+
+  const hasOrderExtrasFilled = Boolean(
+    customerName.trim() || tableNumber.trim() || discountAmount > 0 || notes.trim()
+  );
 
   function getCategoryLabel(product: Product): string {
     if (product.category_id && categoryMap.has(product.category_id)) {
@@ -354,6 +415,7 @@ export function PosTerminal({
     }
 
     if (!customerName.trim() && !tableNumber.trim()) {
+      setShowOrderExtras(true);
       setError('Isi Nama Pelanggan atau Nomor Meja agar Open Bill mudah dikenali.');
       return;
     }
@@ -462,6 +524,7 @@ export function PosTerminal({
     setTableNumber(bill.table_number ?? '');
     setNotes(bill.notes ?? '');
     setDiscountInput(bill.discount_amount > 0 ? String(bill.discount_amount) : '');
+    setShowOrderExtras(true);
     setShowOpenBillsModal(false);
     setMobileCartOpen(true);
   }
@@ -618,12 +681,15 @@ export function PosTerminal({
       </div>
 
       {/* Cart Items */}
-      <div className="flex-1 overflow-y-auto px-4 py-3 space-y-2.5 max-h-[34vh] lg:max-h-[36vh]">
+      <div className="flex-1 overflow-y-auto thin-scrollbar px-4 py-3 space-y-2 max-h-[34vh] lg:max-h-[38vh]">
         {detailedCart.length === 0 ? (
-          <div className="py-8 text-center">
-            <ShoppingCart className="mx-auto h-8 w-8 text-slate-300" />
-            <p className="mt-2 text-xs text-slate-500">
-              Keranjang masih kosong. Klik produk di sebelah kiri atau muat Open Bill.
+          <div className="py-10 text-center">
+            <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-2xl bg-slate-100 text-slate-400">
+              <ShoppingCart className="h-5 w-5" />
+            </div>
+            <p className="mt-2.5 text-xs font-medium text-slate-600">Keranjang masih kosong</p>
+            <p className="mt-0.5 text-[11px] text-slate-400">
+              Ketuk produk di sebelah kiri atau muat Open Bill.
             </p>
           </div>
         ) : (
@@ -632,7 +698,7 @@ export function PosTerminal({
             return (
               <div
                 key={entry.lineKey}
-                className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 space-y-2"
+                className="rounded-xl border border-slate-200/90 bg-slate-50/60 p-2.5 space-y-2 transition-colors hover:border-slate-300/80"
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
@@ -660,11 +726,11 @@ export function PosTerminal({
                 </div>
 
                 <div className="flex items-center justify-between">
-                  <div className="inline-flex items-center rounded-lg border border-slate-200 bg-white">
+                  <div className="inline-flex items-center rounded-lg border border-slate-200 bg-white shadow-2xs">
                     <button
                       type="button"
                       onClick={() => handleUpdateQty(entry.lineKey, entry.quantity - 1)}
-                      className="p-1.5 text-slate-600 hover:bg-slate-100 rounded-l-lg"
+                      className="p-1.5 text-slate-600 hover:bg-slate-100 active:bg-slate-200 rounded-l-lg"
                       aria-label="Kurangi jumlah"
                     >
                       <Minus className="h-3.5 w-3.5" />
@@ -676,7 +742,7 @@ export function PosTerminal({
                       type="button"
                       onClick={() => handleUpdateQty(entry.lineKey, entry.quantity + 1)}
                       disabled={totalQtySameProduct >= entry.product.stock}
-                      className="p-1.5 text-slate-600 hover:bg-slate-100 rounded-r-lg disabled:opacity-40 disabled:cursor-not-allowed"
+                      className="p-1.5 text-slate-600 hover:bg-slate-100 active:bg-slate-200 rounded-r-lg disabled:opacity-40 disabled:cursor-not-allowed"
                       aria-label="Tambah jumlah"
                     >
                       <Plus className="h-3.5 w-3.5" />
@@ -693,64 +759,92 @@ export function PosTerminal({
       </div>
 
       {/* Checkout Details */}
-      <div className="border-t border-slate-200 p-4 space-y-3 bg-white">
-        {/* Pelanggan & Meja (untuk Open Bill / Struk) */}
-        <div className="grid grid-cols-2 gap-2">
-          <div>
-            <label className="block text-[11px] font-medium text-slate-600 mb-1">
-              Nama Pelanggan
-            </label>
-            <input
-              type="text"
-              value={customerName}
-              onChange={(e) => setCustomerName(e.target.value)}
-              placeholder="Opsional / untuk Open Bill"
-              className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs text-slate-900 focus:border-emerald-500 focus:outline-none"
-            />
-          </div>
-          <div>
-            <label className="block text-[11px] font-medium text-slate-600 mb-1">
-              No. Meja
-            </label>
-            <input
-              type="text"
-              value={tableNumber}
-              onChange={(e) => setTableNumber(e.target.value)}
-              placeholder="Contoh: 04 / Takeaway"
-              className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs text-slate-900 focus:border-emerald-500 focus:outline-none"
-            />
-          </div>
-        </div>
+      <div className="border-t border-slate-200/90 p-4 space-y-3 bg-white">
+        {/* Accordion Opsi Tambahan: Pelanggan, Meja, Diskon & Catatan */}
+        <div className="rounded-xl border border-slate-200/80 bg-slate-50/50 overflow-hidden">
+          <button
+            type="button"
+            onClick={() => setShowOrderExtras((prev) => !prev)}
+            className="w-full flex items-center justify-between gap-2 px-3 py-2 text-left text-[11px] font-semibold text-slate-700 hover:bg-slate-100/70 transition-colors"
+          >
+            <span className="flex items-center gap-1.5 min-w-0">
+              <UserRound className="h-3.5 w-3.5 text-slate-400 shrink-0" />
+              <span className="truncate">
+                Pelanggan, Meja, Diskon &amp; Catatan
+              </span>
+              {hasOrderExtrasFilled && !showOrderExtras && (
+                <span className="inline-flex items-center rounded-full bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold text-emerald-800 shrink-0">
+                  Terisi
+                </span>
+              )}
+            </span>
+            {showOrderExtras ? (
+              <ChevronUp className="h-3.5 w-3.5 text-slate-400 shrink-0" />
+            ) : (
+              <ChevronDown className="h-3.5 w-3.5 text-slate-400 shrink-0" />
+            )}
+          </button>
 
-        {/* Diskon & Catatan */}
-        <div className="grid grid-cols-2 gap-2">
-          <div>
-            <label className="block text-[11px] font-medium text-slate-600 mb-1">
-              Diskon (Rp)
-            </label>
-            <input
-              type="number"
-              min={0}
-              max={subtotal}
-              step="500"
-              value={discountInput}
-              onChange={(e) => setDiscountInput(e.target.value)}
-              placeholder="0"
-              className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs text-slate-900 tabular-nums focus:border-emerald-500 focus:outline-none"
-            />
-          </div>
-          <div>
-            <label className="block text-[11px] font-medium text-slate-600 mb-1">
-              Catatan
-            </label>
-            <input
-              type="text"
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              placeholder="Less ice / bungkus"
-              className="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs text-slate-900 focus:border-emerald-500 focus:outline-none"
-            />
-          </div>
+          {showOrderExtras && (
+            <div className="px-3 pb-3 pt-1 space-y-2 border-t border-slate-200/70 bg-white animate-posh-in">
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                    Nama Pelanggan
+                  </label>
+                  <input
+                    type="text"
+                    value={customerName}
+                    onChange={(e) => setCustomerName(e.target.value)}
+                    placeholder="Opsional / Open Bill"
+                    className="w-full rounded-lg border border-slate-200 bg-slate-50/40 px-2.5 py-1.5 text-xs text-slate-900 focus:bg-white focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/15"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                    No. Meja
+                  </label>
+                  <input
+                    type="text"
+                    value={tableNumber}
+                    onChange={(e) => setTableNumber(e.target.value)}
+                    placeholder="04 / Takeaway"
+                    className="w-full rounded-lg border border-slate-200 bg-slate-50/40 px-2.5 py-1.5 text-xs text-slate-900 focus:bg-white focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/15"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                    Diskon (Rp)
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={subtotal}
+                    step="500"
+                    value={discountInput}
+                    onChange={(e) => setDiscountInput(e.target.value)}
+                    placeholder="0"
+                    className="w-full rounded-lg border border-slate-200 bg-slate-50/40 px-2.5 py-1.5 text-xs text-slate-900 tabular-nums focus:bg-white focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/15"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                    Catatan
+                  </label>
+                  <input
+                    type="text"
+                    value={notes}
+                    onChange={(e) => setNotes(e.target.value)}
+                    placeholder="Less ice / bungkus"
+                    className="w-full rounded-lg border border-slate-200 bg-slate-50/40 px-2.5 py-1.5 text-xs text-slate-900 focus:bg-white focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/15"
+                  />
+                </div>
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Summary Numbers */}
@@ -843,17 +937,17 @@ export function PosTerminal({
                 <button
                   type="button"
                   onClick={() => setAmountPaidInput(String(totalAmount))}
-                  className="rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-100"
+                  className="rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-100 active:scale-95"
                 >
                   Uang Pas
                 </button>
               )}
-              {QUICK_CASH_AMOUNTS.map((amt) => (
+              {smartQuickCashAmounts.map((amt) => (
                 <button
                   key={amt}
                   type="button"
                   onClick={() => setAmountPaidInput(String(amt))}
-                  className="rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-100"
+                  className="rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-medium text-slate-700 tabular-nums hover:bg-slate-100 active:scale-95"
                 >
                   {formatRupiah(amt)}
                 </button>
@@ -1001,55 +1095,83 @@ export function PosTerminal({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
         {/* Left: Product Catalog */}
         <div className="lg:col-span-7 xl:col-span-8 space-y-4">
-          <div className="rounded-2xl bg-white border border-slate-200 p-3.5 shadow-xs space-y-3">
+          <div className="rounded-2xl bg-white border border-slate-200/90 p-3.5 shadow-2xs space-y-3">
             <div className="relative">
               <Search className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
               <input
+                ref={searchInputRef}
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Cari nama produk atau SKU..."
-                className="w-full rounded-xl border border-slate-300 bg-white pl-10 pr-3.5 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none"
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && search.trim() && filteredProducts.length === 1) {
+                    const onlyMatch = filteredProducts[0];
+                    if (onlyMatch && onlyMatch.stock > 0) {
+                      e.preventDefault();
+                      handleProductClick(onlyMatch);
+                      setSearch('');
+                    }
+                  }
+                }}
+                placeholder="Cari nama produk atau SKU... (tekan / untuk fokus)"
+                className="w-full rounded-xl border border-slate-200 bg-slate-50/40 pl-10 pr-9 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 hover:border-slate-300 focus:bg-white focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/15 transition-colors"
               />
+              {search && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearch('');
+                    searchInputRef.current?.focus();
+                  }}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+                  aria-label="Bersihkan pencarian"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              )}
             </div>
 
-            <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
               <button
                 type="button"
                 onClick={() => setSelectedCategoryId('all')}
                 className={`shrink-0 rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors ${
                   selectedCategoryId === 'all'
-                    ? 'bg-emerald-600 text-white'
-                    : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                    ? 'bg-emerald-600 text-white shadow-2xs'
+                    : 'bg-slate-100/90 text-slate-700 hover:bg-slate-200/80'
                 }`}
               >
-                Semua ({products.length})
+                Semua ({formatNumber(products.length)})
               </button>
-              {initialCategories.map((cat) => (
-                <button
-                  key={cat.id}
-                  type="button"
-                  onClick={() => setSelectedCategoryId(cat.id)}
-                  className={`shrink-0 rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors ${
-                    selectedCategoryId === cat.id
-                      ? 'bg-emerald-600 text-white'
-                      : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                  }`}
-                >
-                  {cat.name}
-                </button>
-              ))}
-              {products.some((p) => !p.category_id) && (
+              {initialCategories.map((cat) => {
+                const count = categoryCountMap.get(cat.id) ?? 0;
+                return (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    onClick={() => setSelectedCategoryId(cat.id)}
+                    className={`shrink-0 rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors ${
+                      selectedCategoryId === cat.id
+                        ? 'bg-emerald-600 text-white shadow-2xs'
+                        : 'bg-slate-100/90 text-slate-700 hover:bg-slate-200/80'
+                    }`}
+                  >
+                    {cat.name}{' '}
+                    <span className="opacity-75 tabular-nums">({formatNumber(count)})</span>
+                  </button>
+                );
+              })}
+              {(categoryCountMap.get('uncategorized') ?? 0) > 0 && (
                 <button
                   type="button"
                   onClick={() => setSelectedCategoryId('uncategorized')}
                   className={`shrink-0 rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors ${
                     selectedCategoryId === 'uncategorized'
-                      ? 'bg-emerald-600 text-white'
-                      : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                      ? 'bg-emerald-600 text-white shadow-2xs'
+                      : 'bg-slate-100/90 text-slate-700 hover:bg-slate-200/80'
                   }`}
                 >
-                  Umum
+                  Umum ({formatNumber(categoryCountMap.get('uncategorized') ?? 0)})
                 </button>
               )}
             </div>
@@ -1163,14 +1285,14 @@ export function PosTerminal({
 
       {/* Mobile Floating Cart Bar */}
       {totalItemsInCart > 0 && (
-        <div className="lg:hidden fixed bottom-16 inset-x-4 z-30">
+        <div className="lg:hidden fixed bottom-[4.4rem] inset-x-3.5 z-30 animate-posh-in">
           <button
             type="button"
             onClick={() => setMobileCartOpen(true)}
-            className="w-full flex items-center justify-between rounded-2xl bg-emerald-600 px-4 py-3 text-white shadow-lg hover:bg-emerald-700"
+            className="w-full flex items-center justify-between rounded-2xl bg-emerald-600 px-4 py-3 text-white shadow-[0_10px_25px_rgba(5,150,105,0.3)] hover:bg-emerald-700 active:scale-[0.99]"
           >
             <div className="flex items-center gap-2.5">
-              <span className="inline-flex h-7 w-7 items-center justify-center rounded-xl bg-white/20 text-xs font-bold">
+              <span className="inline-flex h-7 min-w-7 px-1.5 items-center justify-center rounded-xl bg-white/20 text-xs font-bold tabular-nums">
                 {totalItemsInCart}
               </span>
               <span className="text-sm font-semibold">Lihat Keranjang &amp; Bayar</span>
@@ -1182,8 +1304,17 @@ export function PosTerminal({
 
       {/* Mobile Cart Drawer */}
       {mobileCartOpen && (
-        <div className="lg:hidden fixed inset-0 z-50 flex items-end bg-slate-900/50 backdrop-blur-[1px]">
-          <div className="w-full max-h-[90vh] rounded-t-2xl bg-white shadow-2xl overflow-hidden flex flex-col">
+        <div
+          className="lg:hidden fixed inset-0 z-50 flex items-end bg-slate-900/45 backdrop-blur-[2px]"
+          onClick={() => setMobileCartOpen(false)}
+        >
+          <div
+            className="w-full max-h-[90vh] rounded-t-3xl bg-white shadow-2xl overflow-hidden flex flex-col animate-posh-in"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex justify-center pt-2 pb-0.5">
+              <span className="h-1 w-10 rounded-full bg-slate-200" />
+            </div>
             {cartPanelContent}
           </div>
         </div>

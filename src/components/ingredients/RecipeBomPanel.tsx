@@ -231,6 +231,21 @@ export function RecipeBomPanel({
     [productionPreview]
   );
 
+  // Kapasitas batch maksimal yang bisa diproduksi berdasarkan stok bahan baku saat ini
+  const maxProducibleQty = useMemo(() => {
+    if (savedProductRecipes.length === 0) return 0;
+    let maxQty = Infinity;
+    for (const rec of savedProductRecipes) {
+      const ing = ingredientMap.get(rec.ingredient_id);
+      const qtyPerUnit = Number(rec.qty_per_unit || 0);
+      if (!ing || qtyPerUnit <= 0) return 0;
+      const available = Number(ing.current_stock ?? 0);
+      const possible = Math.floor(available / qtyPerUnit);
+      if (possible < maxQty) maxQty = possible;
+    }
+    return Number.isFinite(maxQty) ? Math.max(0, maxQty) : 0;
+  }, [savedProductRecipes, ingredientMap]);
+
   async function refreshAllRecipeData() {
     const res = await fetch(
       `/api/recipes?store_id=${encodeURIComponent(storeId)}`,
@@ -800,12 +815,17 @@ export function RecipeBomPanel({
           </div>
 
           {/* Section 1: Penyusunan Resep (BOM) */}
-          <div className="rounded-2xl bg-white border border-slate-200 shadow-xs overflow-hidden">
+          <div className="rounded-2xl bg-white border border-slate-200/90 shadow-2xs overflow-hidden">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
               <div>
-                <h2 className="text-base font-bold text-slate-900">
-                  Komposisi Resep: {selectedProduct.name}
-                </h2>
+                <div className="flex items-center gap-2">
+                  <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-emerald-100 text-[11px] font-bold text-emerald-800">
+                    1
+                  </span>
+                  <h2 className="text-base font-bold text-slate-900">
+                    Komposisi Resep: {selectedProduct.name}
+                  </h2>
+                </div>
                 <p className="text-xs text-slate-500 mt-0.5">
                   Isi takaran bahan baku dalam satuan terkecil (gram, ml, pcs) untuk membuat{' '}
                   <strong>1 {selectedProduct.unit}</strong> menu.
@@ -989,14 +1009,30 @@ export function RecipeBomPanel({
           </div>
 
           {/* Section 2: Masukkan ke Stok (Produksi Menu Jadi dari Resep) */}
-          <div className="rounded-2xl bg-white border border-slate-200 shadow-xs overflow-hidden">
+          <div className="rounded-2xl bg-white border border-slate-200/90 shadow-2xs overflow-hidden">
             <div className="border-b border-slate-100 px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
-                <div className="flex items-center gap-2">
-                  <PackagePlus className="h-5 w-5 text-emerald-600" />
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-emerald-100 text-[11px] font-bold text-emerald-800">
+                    2
+                  </span>
+                  <PackagePlus className="h-4 w-4 text-emerald-600" />
                   <h2 className="text-base font-bold text-slate-900">
                     Masukkan ke Stok (Produksi Menu Jadi)
                   </h2>
+                  {savedProductRecipes.length > 0 && (
+                    <span
+                      className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-semibold tabular-nums ${
+                        maxProducibleQty > 0
+                          ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                          : 'border-amber-200 bg-amber-50 text-amber-800'
+                      }`}
+                    >
+                      {maxProducibleQty > 0
+                        ? `Siap produksi maks. ${formatNumber(maxProducibleQty)} ${selectedProduct.unit}`
+                        : 'Stok bahan belum cukup'}
+                    </span>
+                  )}
                 </div>
                 <p className="text-xs text-slate-500 mt-1">
                   Masukkan jumlah <strong>{selectedProduct.name}</strong> yang selesai diproduksi.
@@ -1050,8 +1086,39 @@ export function RecipeBomPanel({
                       disabled={!canManage}
                       value={produceQty}
                       onChange={(e) => setProduceQty(e.target.value)}
-                      className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm font-semibold text-slate-900 tabular-nums focus:border-emerald-500 focus:outline-none disabled:bg-slate-50"
+                      className="w-full rounded-xl border border-slate-200 bg-slate-50/40 px-3.5 py-2 text-sm font-semibold text-slate-900 tabular-nums hover:border-slate-300 focus:bg-white focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/15 disabled:bg-slate-50"
                     />
+                    {canManage && maxProducibleQty > 0 && (
+                      <div className="mt-1.5 flex flex-wrap items-center gap-1">
+                        {[5, 10, 20]
+                          .filter((preset) => preset <= maxProducibleQty)
+                          .map((preset) => (
+                            <button
+                              key={preset}
+                              type="button"
+                              onClick={() => setProduceQty(String(preset))}
+                              className={`rounded-lg border px-2 py-0.5 text-[11px] font-semibold tabular-nums transition-colors ${
+                                parsedProduceQty === preset
+                                  ? 'border-emerald-500 bg-emerald-50 text-emerald-700'
+                                  : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                              }`}
+                            >
+                              {preset}
+                            </button>
+                          ))}
+                        <button
+                          type="button"
+                          onClick={() => setProduceQty(String(maxProducibleQty))}
+                          className={`rounded-lg border px-2 py-0.5 text-[11px] font-semibold tabular-nums transition-colors ${
+                            parsedProduceQty === maxProducibleQty
+                              ? 'border-emerald-500 bg-emerald-50 text-emerald-700'
+                              : 'border-emerald-200 bg-emerald-50/50 text-emerald-700 hover:bg-emerald-100/60'
+                          }`}
+                        >
+                          Maks ({formatNumber(maxProducibleQty)})
+                        </button>
+                      </div>
+                    )}
                   </div>
                   <div className="sm:col-span-2">
                     <label

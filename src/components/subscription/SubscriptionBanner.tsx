@@ -40,36 +40,49 @@ export function SubscriptionBanner({
     storeName,
     storeId,
     userEmail,
-    selectedPlanLabel: isTrial ? 'Upgrade dari Trial 14 Hari' : getPlanDisplayName(access.planType, access.perTxFee),
+    selectedPlanLabel: isTrial
+      ? 'Upgrade dari Trial 14 Hari'
+      : getPlanDisplayName(access.planType, access.perTxFee),
   });
 
   const expiryLabel = access.expiresAt ? formatDateID(access.expiresAt.slice(0, 10)) : null;
 
   return (
     <div
-      className={`mb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 rounded-2xl border px-4 py-3 text-xs shadow-xs print:hidden ${
+      className={`mb-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border px-4 py-3 text-xs shadow-2xs print:hidden animate-posh-in ${
         isUrgent
-          ? 'border-amber-300 bg-amber-50 text-amber-950'
-          : 'border-emerald-200 bg-emerald-50/70 text-emerald-950'
+          ? 'border-amber-200/90 bg-amber-50/85 text-amber-950'
+          : 'border-emerald-200/80 bg-white text-slate-800'
       }`}
     >
-      <div className="flex items-start sm:items-center gap-2.5">
+      <div className="flex items-start sm:items-center gap-3 min-w-0">
         <span
-          className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-xl ${
-            isUrgent ? 'bg-amber-500 text-white' : 'bg-emerald-600 text-white'
+          className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl ${
+            isUrgent
+              ? 'bg-amber-500 text-white'
+              : 'bg-emerald-50 border border-emerald-200/70 text-emerald-600'
           }`}
         >
-          {isTrial ? <Sparkles className="h-3.5 w-3.5" /> : <Clock className="h-3.5 w-3.5" />}
+          {isTrial ? <Sparkles className="h-4 w-4" /> : <Clock className="h-4 w-4" />}
         </span>
-        <div>
-          <p className="font-bold text-xs sm:text-sm">
-            {isTrial
-              ? `Masa Trial Gratis: Tersisa ${remaining} hari lagi sebelum akses dikunci otomatis`
-              : `Pengingat Langganan: Tersisa ${remaining} hari lagi sebelum jatuh tempo`}
-          </p>
-          <p className={`text-[11px] ${isUrgent ? 'text-amber-800' : 'text-emerald-800/90'}`}>
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <p className="font-semibold text-xs sm:text-[13px] text-slate-900">
+              {isTrial ? 'Masa Trial Gratis 14 Hari' : 'Pengingat Masa Aktif Langganan'}
+            </p>
+            <span
+              className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-bold tabular-nums ${
+                isUrgent
+                  ? 'border-amber-300 bg-amber-100 text-amber-900'
+                  : 'border-emerald-200 bg-emerald-50 text-emerald-800'
+              }`}
+            >
+              Sisa {remaining} hari
+            </span>
+          </div>
+          <p className={`text-[11px] mt-0.5 ${isUrgent ? 'text-amber-800' : 'text-slate-500'}`}>
             {expiryLabel ? `Berlaku hingga ${expiryLabel}. ` : ''}
-            Tersedia pilihan Paket Bulanan, Tahunan, atau Per Transaksi (Rp500/Rp1.000).
+            Tersedia Paket Bulanan, Tahunan, atau Per Transaksi (Rp500 / Rp1.000).
           </p>
         </div>
       </div>
@@ -80,8 +93,8 @@ export function SubscriptionBanner({
             href="/settings#paket-langganan"
             className={`inline-flex items-center gap-1 rounded-xl border px-3 py-1.5 text-[11px] font-semibold transition-colors ${
               isUrgent
-                ? 'border-amber-300 bg-white text-amber-900 hover:bg-amber-100'
-                : 'border-emerald-200 bg-white text-emerald-800 hover:bg-emerald-100/60'
+                ? 'border-amber-300 bg-white text-amber-900 hover:bg-amber-100/70'
+                : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
             }`}
           >
             Info Paket
@@ -92,7 +105,7 @@ export function SubscriptionBanner({
           href={whatsappUrl}
           target="_blank"
           rel="noopener noreferrer"
-          className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-[11px] font-bold text-white transition-colors ${
+          className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-[11px] font-semibold text-white shadow-2xs transition-colors ${
             isUrgent
               ? 'bg-amber-600 hover:bg-amber-700'
               : 'bg-emerald-600 hover:bg-emerald-700'

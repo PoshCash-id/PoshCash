@@ -12,8 +12,8 @@ import {
   ChevronLeft,
   ChevronRight,
   AlertCircle,
-  Loader2,
   Calendar,
+  X,
 } from 'lucide-react';
 import { formatDateTimeWIB, formatNumber, formatRupiah } from '@/lib/format';
 import type { PaymentMethod, Store, StoreRole, Transaction } from '@/types/database';
@@ -204,11 +204,11 @@ export function TransactionsManager({
   }
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-5 animate-posh-in">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">Riwayat Transaksi</h1>
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900">Riwayat Transaksi</h1>
           <p className="text-sm text-slate-600 mt-0.5">
             Pantau struk penjualan, cetak ulang ringkasan, dan kelola pembatalan (void) dengan
             audit trail.
@@ -254,36 +254,36 @@ export function TransactionsManager({
 
       {/* Summary Metric Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="rounded-2xl bg-white border border-slate-200 p-5 shadow-xs">
+        <div className="rounded-2xl bg-white border border-slate-200/90 p-5 shadow-2xs">
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium text-slate-500">
               Total Penjualan Bersih (Tanpa Void)
             </span>
             <TrendingUp className="h-4 w-4 text-emerald-600" />
           </div>
-          <p className="mt-2 text-2xl font-bold text-slate-900">
+          <p className="mt-2 text-2xl font-bold text-slate-900 tabular-nums">
             {formatRupiah(summary.netSales)}
           </p>
           <p className="mt-1 text-xs text-slate-500">Sesuai filter aktif</p>
         </div>
 
-        <div className="rounded-2xl bg-white border border-slate-200 p-5 shadow-xs">
+        <div className="rounded-2xl bg-white border border-slate-200/90 p-5 shadow-2xs">
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium text-slate-500">Transaksi Berhasil</span>
             <CheckCircle2 className="h-4 w-4 text-emerald-600" />
           </div>
-          <p className="mt-2 text-2xl font-bold text-emerald-700">
+          <p className="mt-2 text-2xl font-bold text-emerald-700 tabular-nums">
             {formatNumber(summary.completedCount)}
           </p>
           <p className="mt-1 text-xs text-slate-500">Struk berstatus selesai</p>
         </div>
 
-        <div className="rounded-2xl bg-white border border-slate-200 p-5 shadow-xs">
+        <div className="rounded-2xl bg-white border border-slate-200/90 p-5 shadow-2xs">
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium text-slate-500">Transaksi Void</span>
             <Ban className="h-4 w-4 text-red-500" />
           </div>
-          <p className="mt-2 text-2xl font-bold text-red-600">
+          <p className="mt-2 text-2xl font-bold text-red-600 tabular-nums">
             {formatNumber(summary.voidedCount)}
           </p>
           <p className="mt-1 text-xs text-slate-500">Dibatalkan &amp; stok dipulihkan</p>
@@ -328,8 +328,18 @@ export function TransactionsManager({
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
               placeholder="Cari No. Struk (mis. INV-...)"
-              className="w-full rounded-xl border border-slate-300 bg-white pl-10 pr-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+              className="w-full rounded-xl border border-slate-200 bg-slate-50/40 pl-10 pr-9 py-2 text-sm text-slate-900 placeholder:text-slate-400 hover:border-slate-300 focus:bg-white focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/15"
             />
+            {searchInput && (
+              <button
+                type="button"
+                onClick={() => setSearchInput('')}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+                aria-label="Hapus pencarian struk"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
           </div>
 
           <div className="lg:col-span-2">
@@ -391,9 +401,21 @@ export function TransactionsManager({
 
       {/* Loading / Empty / List */}
       {loading && transactions.length === 0 ? (
-        <div className="rounded-2xl bg-white border border-slate-200 p-12 flex items-center justify-center gap-2.5 text-sm text-slate-500">
-          <Loader2 className="h-5 w-5 animate-spin text-emerald-600" />
-          <span>Memuat riwayat transaksi...</span>
+        <div
+          className="rounded-2xl bg-white border border-slate-200/90 shadow-2xs overflow-hidden divide-y divide-slate-100 animate-pulse"
+          role="status"
+          aria-label="Memuat riwayat transaksi..."
+        >
+          {[0, 1, 2, 3, 4].map((row) => (
+            <div key={row} className="px-4 py-3.5 flex items-center justify-between gap-4">
+              <div className="space-y-1.5 flex-1">
+                <div className="h-4 w-36 rounded bg-slate-200/80" />
+                <div className="h-3 w-28 rounded bg-slate-100" />
+              </div>
+              <div className="hidden sm:block h-6 w-16 rounded-lg bg-slate-100" />
+              <div className="h-5 w-24 rounded bg-slate-200/80" />
+            </div>
+          ))}
         </div>
       ) : transactions.length === 0 ? (
         <div className="rounded-2xl bg-white border border-dashed border-slate-300 p-10 text-center">
@@ -434,7 +456,7 @@ export function TransactionsManager({
                           {PAYMENT_LABEL[trx.payment_method]}
                         </span>
                       </td>
-                      <td className="px-4 py-3 text-right font-bold text-slate-900">
+                      <td className="px-4 py-3 text-right font-bold text-slate-900 tabular-nums whitespace-nowrap">
                         <span className={isVoid ? 'line-through text-slate-400' : ''}>
                           {formatRupiah(trx.total_amount)}
                         </span>
@@ -515,7 +537,7 @@ export function TransactionsManager({
                       {PAYMENT_LABEL[trx.payment_method]}
                     </span>
                     <span
-                      className={`text-sm font-bold ${
+                      className={`text-sm font-bold tabular-nums ${
                         isVoid ? 'line-through text-slate-400' : 'text-slate-900'
                       }`}
                     >

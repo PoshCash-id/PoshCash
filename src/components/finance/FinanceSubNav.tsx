@@ -28,8 +28,8 @@ export function FinanceSubNav() {
   const activePath = pendingHref ?? pathname;
 
   return (
-    <div className="print:hidden overflow-x-auto pb-1">
-      <div className="inline-flex items-center gap-1 rounded-2xl border border-slate-200 bg-white p-1 shadow-xs min-w-max">
+    <div className="print:hidden overflow-x-auto no-scrollbar pb-1">
+      <div className="inline-flex items-center gap-1 rounded-2xl border border-slate-200/90 bg-white p-1 shadow-2xs min-w-max">
         {FINANCE_SUBMENU.map((item) => {
           const Icon = item.icon;
           const active = activePath === item.href;
@@ -41,8 +41,8 @@ export function FinanceSubNav() {
               onClick={() => startNavigation(item.href)}
               className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition-colors ${
                 active
-                  ? 'bg-emerald-600 text-white shadow-xs'
-                  : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                  ? 'bg-emerald-600 text-white shadow-2xs'
+                  : 'text-slate-600 hover:bg-slate-100/80 hover:text-slate-900'
               }`}
             >
               {isPending ? (

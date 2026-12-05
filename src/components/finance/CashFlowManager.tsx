@@ -66,7 +66,7 @@ export function CashFlowManager({
   }
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-5 animate-posh-in">
       <FinanceSubNav />
 
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 print:hidden">
@@ -120,7 +120,10 @@ export function CashFlowManager({
       )}
 
       {report && (
-        <div id="printable-cash-flow" className="space-y-5">
+        <div
+          id="printable-cash-flow"
+          className={`space-y-5 transition-opacity ${loading ? 'opacity-60' : 'opacity-100'}`}
+        >
           <PrintDocumentHeader title="Laporan Arus Kas (Cash Flow)" store={store}>
             <p>
               Periode:{' '}
