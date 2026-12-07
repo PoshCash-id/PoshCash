@@ -25,6 +25,7 @@ export default async function DashboardLayout({ children }: { children: ReactNod
       storeName={store.name}
       userEmail={user.email}
       role={role}
+      businessType={store.business_type}
       access={access}
     >
       {children}

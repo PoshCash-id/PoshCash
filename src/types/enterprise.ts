@@ -291,3 +291,19 @@ export type JournalPnlLineSummary = {
   account_type: 'revenue' | 'expense';
   net_amount: number;
 };
+
+// -----------------------------------------------------------------------------
+// Request Penyesuaian Bidang Usaha
+// -----------------------------------------------------------------------------
+export type BusinessCustomizationRequest = {
+  id: string;
+  store_id: string;
+  current_business_type: string;
+  target_business_type: string;
+  requested_needs: string[];
+  notes: string | null;
+  contact_phone: string | null;
+  status: 'submitted' | 'reviewed' | 'completed';
+  created_by_email: string;
+  created_at: string;
+};

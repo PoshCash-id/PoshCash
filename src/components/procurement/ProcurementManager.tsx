@@ -21,6 +21,7 @@ import {
   ExternalLink,
 } from 'lucide-react';
 import { formatDateShortID, formatDateTimeWIB, formatRupiah } from '@/lib/format';
+import { getBusinessProfile } from '@/lib/business-profile';
 import { downloadStandardExcel } from '@/lib/excel-client';
 import {
   addDaysIso,
@@ -65,14 +66,6 @@ interface ProcurementManagerProps {
 
 type StageTab = 'pr' | 'po' | 'grn' | 'dist';
 
-const UNIT_LOCATIONS = [
-  'Gudang Utama',
-  'Unit Produksi / Dapur',
-  'Bar / Area Kasir',
-  'Gudang Bahan Baku',
-  'Outlet / Cabang',
-];
-
 function createEmptyProcItem(): ProcurementItem {
   return {
     id: `pi-${Math.random().toString(36).slice(2, 9)}`,
@@ -104,6 +97,8 @@ export function ProcurementManager({
   initialDistributions,
 }: ProcurementManagerProps) {
   const isOwner = role === 'owner';
+  const businessProfile = getBusinessProfile(store.business_type);
+  const unitLocations = businessProfile.terms.procurementUnits;
 
   const [activeTab, setActiveTab] = useState<StageTab>('pr');
   const [storageMode, setStorageMode] = useState<'supabase' | 'local_fallback'>(initialStorageMode);
@@ -121,7 +116,7 @@ export function ProcurementManager({
   // PR Form
   const [prDate, setPrDate] = useState(todayIso);
   const [prNeededDate, setPrNeededDate] = useState(addDaysIso(todayIso, 3));
-  const [prUnit, setPrUnit] = useState('Unit Produksi / Dapur');
+  const [prUnit, setPrUnit] = useState(businessProfile.terms.defaultRequesterUnit);
   const [prPriority, setPrPriority] = useState<'normal' | 'segera' | 'mendesak'>('normal');
   const [prNotes, setPrNotes] = useState('');
   const [prItems, setPrItems] = useState<ProcurementItem[]>([createEmptyProcItem()]);
@@ -146,14 +141,14 @@ export function ProcurementManager({
   const [grnSupplierName, setGrnSupplierName] = useState('');
   const [grnDeliveryNote, setGrnDeliveryNote] = useState('');
   const [grnInvoiceNo, setGrnInvoiceNo] = useState('');
-  const [grnWarehouse, setGrnWarehouse] = useState('Gudang Utama');
+  const [grnWarehouse, setGrnWarehouse] = useState(unitLocations[0] ?? 'Gudang Utama');
   const [grnNotes, setGrnNotes] = useState('');
   const [grnItems, setGrnItems] = useState<ProcurementItem[]>([createEmptyProcItem()]);
 
   // Distribution Form
   const [distDate, setDistDate] = useState(todayIso);
-  const [distFrom, setDistFrom] = useState('Gudang Utama');
-  const [distTo, setDistTo] = useState('Unit Produksi / Dapur');
+  const [distFrom, setDistFrom] = useState(unitLocations[0] ?? 'Gudang Utama');
+  const [distTo, setDistTo] = useState(businessProfile.terms.defaultTargetUnit);
   const [distGrnRef, setDistGrnRef] = useState('');
   const [distPrRef, setDistPrRef] = useState('');
   const [distNotes, setDistNotes] = useState('');
@@ -262,8 +257,8 @@ export function ProcurementManager({
   function startDistFromGrn(grn: ProcurementReceipt) {
     setDistGrnRef(grn.grn_number);
     setDistPrRef('');
-    setDistFrom(grn.warehouse_name || 'Gudang Utama');
-    setDistTo('Unit Produksi / Dapur');
+    setDistFrom(grn.warehouse_name || unitLocations[0] || 'Gudang Utama');
+    setDistTo(businessProfile.terms.defaultTargetUnit);
     setDistDate(todayIso);
     setDistNotes(`Distribusi stok dari penerimaan ${grn.grn_number}`);
     setDistItems(
@@ -1122,7 +1117,7 @@ export function ProcurementManager({
                     onChange={(e) => setPrUnit(e.target.value)}
                     className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
                   >
-                    {UNIT_LOCATIONS.map((u) => (
+                    {unitLocations.map((u) => (
                       <option key={u} value={u}>
                         {u}
                       </option>
@@ -1875,7 +1870,7 @@ export function ProcurementManager({
                     onChange={(e) => setGrnWarehouse(e.target.value)}
                     className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
                   >
-                    {UNIT_LOCATIONS.map((u) => (
+                    {unitLocations.map((u) => (
                       <option key={u} value={u}>
                         {u}
                       </option>
@@ -2170,7 +2165,7 @@ export function ProcurementManager({
                     onChange={(e) => setDistFrom(e.target.value)}
                     className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
                   >
-                    {UNIT_LOCATIONS.map((u) => (
+                    {unitLocations.map((u) => (
                       <option key={u} value={u}>
                         {u}
                       </option>
@@ -2186,7 +2181,7 @@ export function ProcurementManager({
                     onChange={(e) => setDistTo(e.target.value)}
                     className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
                   >
-                    {UNIT_LOCATIONS.map((u) => (
+                    {unitLocations.map((u) => (
                       <option key={u} value={u}>
                         {u}
                       </option>

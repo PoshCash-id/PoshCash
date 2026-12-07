@@ -20,6 +20,7 @@ import {
   X,
 } from 'lucide-react';
 import { formatNumber, formatRupiah } from '@/lib/format';
+import { getBusinessProfile } from '@/lib/business-profile';
 import type { Ingredient, ProductRecipe, Store, StoreRole } from '@/types/database';
 import { INGREDIENT_CATEGORIES, IngredientFormModal } from './IngredientFormModal';
 import { IngredientLogsModal } from './IngredientLogsModal';
@@ -56,6 +57,7 @@ export function IngredientsManager({
   initialError,
 }: IngredientsManagerProps) {
   const storeId = store.id;
+  const businessProfile = getBusinessProfile(store.business_type);
   const canManage = role === 'owner' || role === 'admin' || role === 'produksi';
   const canBuyFromSupplier = role === 'owner' || role === 'admin';
   const isProduksi = role === 'produksi';
@@ -220,16 +222,35 @@ export function IngredientsManager({
 
   return (
     <div className="space-y-5 animate-posh-in">
+      {/* Info Kontekstual bila Bidang Usaha adalah Ritel / Umum */}
+      {!businessProfile.showRecipesAndMaterials && (
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-xs text-slate-700">
+          <span>
+            Profil usaha Anda saat ini adalah <strong>{businessProfile.label}</strong> (menu Resep
+            &amp; Bahan disembunyikan dari navigasi utama). Anda tetap dapat melihat data lama atau
+            mengubah profil usaha di Pengaturan Toko.
+          </span>
+          {!isProduksi && (
+            <Link
+              href="/settings"
+              className="shrink-0 font-semibold text-emerald-700 hover:underline"
+            >
+              Atur Bidang Usaha &rarr;
+            </Link>
+          )}
+        </div>
+      )}
+
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-            Bahan Baku, Resep &amp; Produksi
+            {businessProfile.terms.materialsTitle}
           </h1>
           <p className="text-sm text-slate-600 mt-0.5">
             {isProduksi
-              ? 'Pantau stok bahan mentah, susun takaran resep (BOM), dan proses produksi menu jadi ke stok.'
-              : 'Kelola bahan mentah, konversi satuan, susun resep menu (BOM) dengan HPP otomatis, dan produksi stok barang jadi.'}
+              ? businessProfile.terms.materialsDescProduksi
+              : businessProfile.terms.materialsDescOwner}
           </p>
         </div>
 
@@ -249,7 +270,7 @@ export function IngredientsManager({
               className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
             >
               <Truck className="h-4 w-4 text-emerald-600" />
-              Beli Bahan Baku
+              {businessProfile.terms.buyMaterialLabel}
             </Link>
           )}
           {canManage && activeTab === 'ingredients' && (
@@ -262,7 +283,7 @@ export function IngredientsManager({
               className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white shadow-2xs hover:bg-emerald-700 active:scale-[0.99] transition-colors"
             >
               <Plus className="h-4 w-4" />
-              Tambah Bahan Baku
+              {businessProfile.terms.addMaterialLabel}
             </button>
           )}
         </div>
@@ -280,7 +301,7 @@ export function IngredientsManager({
           }`}
         >
           <Layers className="h-4 w-4" />
-          Daftar Bahan Baku
+          {businessProfile.terms.materialsTabLabel}
           <span
             className={`rounded-full px-2 py-0.5 text-xs ${
               activeTab === 'ingredients'
@@ -302,7 +323,7 @@ export function IngredientsManager({
           }`}
         >
           <ChefHat className="h-4 w-4" />
-          Resep &amp; HPP Menu
+          {businessProfile.terms.bomTabLabel}
           <span
             className={`rounded-full px-2 py-0.5 text-xs ${
               activeTab === 'recipes'
@@ -310,7 +331,7 @@ export function IngredientsManager({
                 : 'bg-slate-100 text-slate-600'
             }`}
           >
-            {formatNumber(menusWithRecipeCount)} menu
+            {formatNumber(menusWithRecipeCount)} {businessProfile.terms.bomCountUnit}
           </span>
         </button>
       </div>

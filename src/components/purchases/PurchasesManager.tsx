@@ -738,6 +738,7 @@ export function PurchasesManager({
       {showCreateModal && (
         <PurchaseFormModal
           storeId={store.id}
+          businessType={store.business_type}
           defaultDate={getWibDateString(0)}
           suppliers={suppliers}
           products={initialProducts}

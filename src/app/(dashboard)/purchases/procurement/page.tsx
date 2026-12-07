@@ -1,5 +1,6 @@
 import { requireStoreRole } from '@/lib/store';
 import { createClient } from '@/lib/supabase/server';
+import { getBusinessProfile } from '@/lib/business-profile';
 import type { Supplier } from '@/types/database';
 import type {
   ProcurementOrder,
@@ -90,16 +91,24 @@ export default async function ProcurementPage() {
       : Promise.resolve({ data: [], error: null }),
   ]);
 
+  const businessProfile = getBusinessProfile(store.business_type);
   const catalog: CatalogOption[] = [
-    ...((ingredients ?? []) as { id: string; name: string; base_unit?: string; unit_cost?: number }[]).map(
-      (ing) => ({
-        id: ing.id,
-        item_type: 'ingredient' as const,
-        name: ing.name,
-        unit: ing.base_unit || 'gr',
-        unit_price: Number(ing.unit_cost || 0),
-      })
-    ),
+    ...(businessProfile.showRecipesAndMaterials
+      ? (
+          (ingredients ?? []) as {
+            id: string;
+            name: string;
+            base_unit?: string;
+            unit_cost?: number;
+          }[]
+        ).map((ing) => ({
+          id: ing.id,
+          item_type: 'ingredient' as const,
+          name: ing.name,
+          unit: ing.base_unit || 'gr',
+          unit_price: Number(ing.unit_cost || 0),
+        }))
+      : []),
     ...((products ?? []) as { id: string; name: string; unit?: string; cost_price?: number }[]).map(
       (prod) => ({
         id: prod.id,

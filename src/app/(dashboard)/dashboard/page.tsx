@@ -16,6 +16,7 @@ import { requireStoreRole } from '@/lib/store';
 import { createClient } from '@/lib/supabase/server';
 import { formatDateID, formatNumber, formatRupiah } from '@/lib/format';
 import { getPlanDisplayName } from '@/lib/subscription';
+import { getBusinessProfile } from '@/lib/business-profile';
 
 export default async function DashboardPage() {
   const { store, role, access } = await requireStoreRole(['owner']);
@@ -46,6 +47,7 @@ export default async function DashboardPage() {
   const todayLabel = formatDateID(new Date().toISOString());
   const planLabel = getPlanDisplayName(access.planType, access.perTxFee);
   const isTrial = access.effectiveStatus === 'trial';
+  const businessProfile = getBusinessProfile(store.business_type);
 
   const quickShortcuts = [
     {
@@ -83,9 +85,14 @@ export default async function DashboardPage() {
           <h1 className="text-2xl font-bold tracking-tight text-slate-900 mt-0.5">
             Ringkasan Toko
           </h1>
-          <p className="text-sm text-slate-600 mt-0.5">
-            Selamat datang kembali di{' '}
-            <span className="font-semibold text-slate-800">{store.name}</span>.
+          <p className="text-sm text-slate-600 mt-0.5 flex flex-wrap items-center gap-2">
+            <span>
+              Selamat datang kembali di{' '}
+              <span className="font-semibold text-slate-800">{store.name}</span>.
+            </span>
+            <span className="inline-flex items-center rounded-full border border-slate-200 bg-white px-2.5 py-0.5 text-[11px] font-semibold text-slate-600">
+              Profil: {businessProfile.label}
+            </span>
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -94,14 +101,14 @@ export default async function DashboardPage() {
             className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 shadow-2xs"
           >
             <Package className="h-4 w-4 text-emerald-600" />
-            Kelola Produk &amp; Stok
+            Kelola {businessProfile.terms.catalogNav}
           </Link>
           <Link
             href="/pos"
             className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white shadow-2xs hover:bg-emerald-700 active:scale-[0.99]"
           >
             <ShoppingCart className="h-4 w-4" />
-            Buka Kasir
+            {businessProfile.terms.posAction}
           </Link>
         </div>
       </div>

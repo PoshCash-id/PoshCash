@@ -3,6 +3,7 @@
 import { useState, type FormEvent } from 'react';
 import { X, Truck, Plus, Trash2, Loader2, AlertCircle, UserPlus } from 'lucide-react';
 import { formatNumber, formatRupiah } from '@/lib/format';
+import { getBusinessProfile, type BusinessType } from '@/lib/business-profile';
 import type {
   Ingredient,
   PaymentMethod,
@@ -14,6 +15,7 @@ import type {
 
 interface PurchaseFormModalProps {
   storeId: string;
+  businessType?: BusinessType;
   defaultDate: string;
   suppliers: Supplier[];
   products: Product[];
@@ -42,6 +44,7 @@ function formatUnitCost(value: number): string {
 
 export function PurchaseFormModal({
   storeId,
+  businessType,
   defaultDate,
   suppliers,
   products,
@@ -50,7 +53,10 @@ export function PurchaseFormModal({
   onSupplierCreated,
   onCreated,
 }: PurchaseFormModalProps) {
-  const defaultType: PurchaseItemType = products.length > 0 ? 'product' : 'ingredient';
+  const businessProfile = getBusinessProfile(businessType);
+  const allowIngredientPurchase = businessProfile.showRecipesAndMaterials;
+  const defaultType: PurchaseItemType =
+    !allowIngredientPurchase || products.length > 0 ? 'product' : 'ingredient';
   const defaultFirstId =
     defaultType === 'product' ? (products[0]?.id ?? '') : (ingredients[0]?.id ?? '');
   const defaultFirstCost =
@@ -420,10 +426,13 @@ export function PurchaseFormModal({
               </button>
             </div>
 
-            {products.length === 0 && ingredients.length === 0 ? (
+            {products.length === 0 && (!allowIngredientPurchase || ingredients.length === 0) ? (
               <p className="text-xs text-red-600">
-                Belum ada Produk maupun Bahan Baku aktif. Tambahkan terlebih dahulu di menu Produk
-                atau Bahan Baku.
+                {allowIngredientPurchase
+                  ? `Belum ada ${businessProfile.terms.itemSingular} maupun ${
+                      businessProfile.id === 'manufacturing' ? 'Material' : 'Bahan Baku'
+                    } aktif.`
+                  : `Belum ada ${businessProfile.terms.itemSingular} aktif. Tambahkan terlebih dahulu di menu ${businessProfile.terms.catalogNav}.`}
               </p>
             ) : (
               <div className="space-y-2.5">
@@ -449,23 +458,35 @@ export function PurchaseFormModal({
                       className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 space-y-2"
                     >
                       <div className="grid grid-cols-12 gap-2 items-center">
-                        {/* Tipe Item: Produk vs Bahan Baku */}
-                        <div className="col-span-5 sm:col-span-3">
-                          <select
-                            value={line.item_type}
-                            onChange={(e) =>
-                              handleItemTypeChange(line.key, e.target.value as PurchaseItemType)
-                            }
-                            aria-label="Tipe barang"
-                            className="w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs font-semibold text-slate-800 focus:border-emerald-500 focus:outline-none"
-                          >
-                            <option value="product">Produk</option>
-                            <option value="ingredient">Bahan Baku</option>
-                          </select>
-                        </div>
+                        {/* Tipe Item: Produk / Barang vs Bahan Baku (sesuai bidang usaha) */}
+                        {allowIngredientPurchase && (
+                          <div className="col-span-5 sm:col-span-3">
+                            <select
+                              value={line.item_type}
+                              onChange={(e) =>
+                                handleItemTypeChange(line.key, e.target.value as PurchaseItemType)
+                              }
+                              aria-label="Tipe barang"
+                              className="w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-xs font-semibold text-slate-800 focus:border-emerald-500 focus:outline-none"
+                            >
+                              <option value="product">{businessProfile.terms.itemSingular}</option>
+                              <option value="ingredient">
+                                {businessProfile.id === 'manufacturing'
+                                  ? 'Material Baku'
+                                  : 'Bahan Baku'}
+                              </option>
+                            </select>
+                          </div>
+                        )}
 
                         {/* Pilihan Produk atau Bahan Baku */}
-                        <div className="col-span-7 sm:col-span-4">
+                        <div
+                          className={
+                            allowIngredientPurchase
+                              ? 'col-span-7 sm:col-span-4'
+                              : 'col-span-12 sm:col-span-7'
+                          }
+                        >
                           <select
                             value={line.target_id}
                             onChange={(e) =>
@@ -476,8 +497,10 @@ export function PurchaseFormModal({
                           >
                             <option value="">
                               {line.item_type === 'product'
-                                ? 'Pilih produk...'
-                                : 'Pilih bahan baku...'}
+                                ? `Pilih ${businessProfile.terms.itemSingular.toLowerCase()}...`
+                                : businessProfile.id === 'manufacturing'
+                                  ? 'Pilih material baku...'
+                                  : 'Pilih bahan baku...'}
                             </option>
                             {line.item_type === 'product'
                               ? products.map((p) => (

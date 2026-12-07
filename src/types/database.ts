@@ -3,11 +3,13 @@ import type {
   ApPayment,
   ArInvoice,
   ArPayment,
+  BusinessCustomizationRequest,
   ProcurementOrder,
   ProcurementReceipt,
   ProcurementRequest,
   StockDistribution,
 } from './enterprise';
+import type { BusinessType } from '@/lib/business-profile';
 
 export type CanonicalStoreRole = 'owner' | 'kasir' | 'produksi';
 export type StoreRole = CanonicalStoreRole | 'admin' | 'cashier';
@@ -42,6 +44,7 @@ export type Store = {
   receipt_footer: string | null;
   tagline?: string | null;
   tax_id?: string | null;
+  business_type?: BusinessType;
   webhook_secret?: string | null;
   plan_type?: StorePlanType;
   subscription_status?: SubscriptionStatus;
@@ -761,6 +764,7 @@ export type Database = {
           receipt_footer?: string | null;
           tagline?: string | null;
           tax_id?: string | null;
+          business_type?: BusinessType;
           charge_fee_to_customer?: boolean;
         };
         Relationships: [];
@@ -1292,6 +1296,16 @@ export type Database = {
           sent_by?: string | null;
         };
         Update: Partial<StockDistribution>;
+        Relationships: [];
+      };
+      business_customization_requests: {
+        Row: BusinessCustomizationRequest;
+        Insert: Partial<BusinessCustomizationRequest> & {
+          store_id: string;
+          target_business_type: string;
+          created_by?: string | null;
+        };
+        Update: Partial<BusinessCustomizationRequest>;
         Relationships: [];
       };
     };

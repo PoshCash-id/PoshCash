@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { formatNumber, formatPercent, formatRupiah } from '@/lib/format';
+import { getBusinessProfile, type BusinessType } from '@/lib/business-profile';
 import type { Category, Product, StoreRole } from '@/types/database';
 import { CategoryModal } from './CategoryModal';
 import { ProductFormModal } from './ProductFormModal';
@@ -32,6 +33,7 @@ interface ProductsManagerProps {
   storeId: string;
   userId: string;
   role: StoreRole;
+  businessType?: BusinessType;
   initialCategories: Category[];
   initialProducts: Product[];
 }
@@ -40,10 +42,12 @@ export function ProductsManager({
   storeId,
   userId,
   role,
+  businessType,
   initialCategories,
   initialProducts,
 }: ProductsManagerProps) {
   const canManage = role === 'owner' || role === 'admin';
+  const businessProfile = getBusinessProfile(businessType);
 
   const [categories, setCategories] = useState<Category[]>(initialCategories);
   const [products, setProducts] = useState<Product[]>(initialProducts);
@@ -159,10 +163,10 @@ export function ProductsManager({
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900">Produk &amp; Stok</h1>
-          <p className="text-sm text-slate-600 mt-0.5">
-            Kelola katalog jualan, HPP (modal), margin, dan restock harian toko Anda.
-          </p>
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+            {businessProfile.terms.catalogTitle}
+          </h1>
+          <p className="text-sm text-slate-600 mt-0.5">{businessProfile.terms.catalogDesc}</p>
         </div>
 
         <div className="flex flex-wrap gap-2">
@@ -173,13 +177,15 @@ export function ProductsManager({
             <ClipboardList className="h-4 w-4 text-emerald-600" />
             Kartu Stok &amp; Opname
           </Link>
-          <Link
-            href="/ingredients"
-            className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
-          >
-            <Layers className="h-4 w-4 text-emerald-600" />
-            Bahan Baku
-          </Link>
+          {businessProfile.showRecipesAndMaterials && (
+            <Link
+              href="/ingredients"
+              className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
+            >
+              <Layers className="h-4 w-4 text-emerald-600" />
+              {businessProfile.id === 'manufacturing' ? 'Material & BOM' : 'Bahan Baku'}
+            </Link>
+          )}
           <Link
             href="/purchases"
             className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
@@ -206,7 +212,7 @@ export function ProductsManager({
                 className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-emerald-700 transition-colors"
               >
                 <Plus className="h-4 w-4" />
-                Tambah Produk
+                {businessProfile.terms.addItemLabel}
               </button>
             </>
           )}
@@ -255,7 +261,7 @@ export function ProductsManager({
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Cari nama produk atau SKU..."
+              placeholder={businessProfile.terms.searchPlaceholder}
               className="w-full rounded-xl border border-slate-200 bg-slate-50/40 pl-10 pr-9 py-2 text-sm text-slate-900 placeholder:text-slate-400 hover:border-slate-300 focus:bg-white focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/15"
             />
             {search && (

@@ -25,6 +25,7 @@ export default async function ProductsPage() {
       storeId={store.id}
       userId={user.id}
       role={role}
+      businessType={store.business_type}
       initialCategories={categories ?? []}
       initialProducts={products ?? []}
     />

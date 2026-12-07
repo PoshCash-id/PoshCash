@@ -18,6 +18,8 @@ import {
   Calculator,
   Percent,
   Sparkles,
+  Briefcase,
+  SlidersHorizontal,
 } from 'lucide-react';
 import { formatDateID, formatNumber, formatRupiah } from '@/lib/format';
 import {
@@ -26,7 +28,15 @@ import {
   getPlanDisplayName,
   type StoreAccessInfo,
 } from '@/lib/subscription';
+import {
+  BUSINESS_PROFILES,
+  BUSINESS_TYPE_VALUES,
+  getBusinessProfile,
+  normalizeBusinessType,
+  type BusinessType,
+} from '@/lib/business-profile';
 import type { Store, StoreBillingSummary } from '@/types/database';
+import { BusinessCustomizationModal } from './BusinessCustomizationModal';
 
 interface StoreSettingsManagerProps {
   initialStore: Store;
@@ -46,6 +56,9 @@ export function StoreSettingsManager({
   const router = useRouter();
 
   const [savedStore, setSavedStore] = useState<Store>(initialStore);
+  const [businessType, setBusinessType] = useState<BusinessType>(
+    normalizeBusinessType(initialStore.business_type)
+  );
   const [name, setName] = useState(initialStore.name ?? '');
   const [tagline, setTagline] = useState(initialStore.tagline ?? '');
   const [address, setAddress] = useState(initialStore.address ?? '');
@@ -66,6 +79,9 @@ export function StoreSettingsManager({
   );
   const [copiedStoreId, setCopiedStoreId] = useState(false);
   const [showPlanOptions, setShowPlanOptions] = useState(access.effectiveStatus === 'trial');
+  const [showCustomizationModal, setShowCustomizationModal] = useState(false);
+
+  const selectedProfile = getBusinessProfile(businessType);
 
   const isPerTxPlan = access.planType === 'per_tx';
   const perTxFee = access.perTxFee;
@@ -78,6 +94,7 @@ export function StoreSettingsManager({
   } | null>(null);
 
   const hasChanges =
+    businessType !== normalizeBusinessType(savedStore.business_type) ||
     name.trim() !== (savedStore.name ?? '').trim() ||
     tagline.trim() !== (savedStore.tagline ?? '').trim() ||
     address.trim() !== (savedStore.address ?? '').trim() ||
@@ -91,6 +108,7 @@ export function StoreSettingsManager({
     chargeFeeToCustomer !== Boolean(savedStore.charge_fee_to_customer ?? false);
 
   function handleReset() {
+    setBusinessType(normalizeBusinessType(savedStore.business_type));
     setName(savedStore.name ?? '');
     setTagline(savedStore.tagline ?? '');
     setAddress(savedStore.address ?? '');
@@ -131,6 +149,7 @@ export function StoreSettingsManager({
         credentials: 'same-origin',
         body: JSON.stringify({
           store_id: savedStore.id,
+          business_type: businessType,
           name: name.trim(),
           tagline: tagline.trim() || null,
           address: address.trim() || null,
@@ -160,6 +179,7 @@ export function StoreSettingsManager({
       }
 
       setSavedStore(json.store);
+      setBusinessType(normalizeBusinessType(json.store.business_type));
       setName(json.store.name ?? '');
       setTagline(json.store.tagline ?? '');
       setAddress(json.store.address ?? '');
@@ -464,14 +484,109 @@ export function StoreSettingsManager({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Form Pengaturan Terstruktur */}
         <form onSubmit={handleSubmit} className="lg:col-span-7 space-y-5">
-          {/* Kartu 1: Identitas Merchant */}
+          {/* Kartu 1: Preset Bidang Usaha */}
+          <div className="rounded-2xl bg-white border border-slate-200/90 shadow-2xs overflow-hidden">
+            <div className="border-b border-slate-100 px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+              <div className="flex items-center gap-3">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
+                  <Briefcase className="h-4 w-4" />
+                </div>
+                <div>
+                  <h2 className="text-sm font-bold text-slate-900">1. Preset Bidang Usaha</h2>
+                  <p className="text-xs text-slate-500">
+                    Sesuaikan visibilitas fitur (seperti Resep/BOM &amp; Order Online) dan istilah
+                    menu secara otomatis.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowCustomizationModal(true)}
+                className="self-start sm:self-auto inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50/70 px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100/80 transition-colors shrink-0"
+              >
+                <SlidersHorizontal className="h-3.5 w-3.5" />
+                Request Penyesuaian
+              </button>
+            </div>
+
+            <div className="p-5 space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {BUSINESS_TYPE_VALUES.map((typeId) => {
+                  const prof = BUSINESS_PROFILES[typeId];
+                  const active = businessType === typeId;
+                  return (
+                    <button
+                      key={typeId}
+                      type="button"
+                      onClick={() => setBusinessType(typeId)}
+                      className={`text-left rounded-xl border p-3.5 transition-all ${
+                        active
+                          ? 'border-emerald-500 bg-emerald-50/50 ring-2 ring-emerald-500/15'
+                          : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50/50'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-sm font-bold text-slate-900">{prof.label}</span>
+                        <span
+                          className={`inline-flex h-4 w-4 items-center justify-center rounded-full border ${
+                            active
+                              ? 'border-emerald-600 bg-emerald-600 text-white'
+                              : 'border-slate-300 bg-white'
+                          }`}
+                        >
+                          {active && <Check className="h-2.5 w-2.5" />}
+                        </span>
+                      </div>
+                      <p className="mt-1 text-[11px] text-slate-600 leading-relaxed">
+                        {prof.description}
+                      </p>
+                      <div className="mt-2.5 flex flex-wrap gap-1">
+                        <span
+                          className={`rounded-md px-1.5 py-0.5 text-[10px] font-semibold ${
+                            prof.showRecipesAndMaterials
+                              ? 'bg-emerald-100/80 text-emerald-800'
+                              : 'bg-slate-100 text-slate-500'
+                          }`}
+                        >
+                          {prof.showRecipesAndMaterials
+                            ? typeId === 'manufacturing'
+                              ? 'Material & BOM Aktif'
+                              : 'Resep & Bahan Aktif'
+                            : 'Tanpa Menu Resep'}
+                        </span>
+                        <span className="rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-600">
+                          {prof.terms.catalogNav}
+                        </span>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="rounded-xl border border-slate-100 bg-slate-50/70 px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+                <div className="text-slate-600">
+                  <strong className="text-slate-800">Aktif dipilih ({selectedProfile.label}):</strong>{' '}
+                  {selectedProfile.highlights.join(' • ')}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowCustomizationModal(true)}
+                  className="shrink-0 font-semibold text-emerald-700 hover:underline text-left sm:text-right"
+                >
+                  Butuh alur / laporan khusus?
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* Kartu 2: Identitas Merchant */}
           <div className="rounded-2xl bg-white border border-slate-200/90 shadow-2xs overflow-hidden">
             <div className="border-b border-slate-100 px-5 py-4 flex items-center gap-3">
               <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
                 <StoreIcon className="h-4 w-4" />
               </div>
               <div>
-                <h2 className="text-sm font-bold text-slate-900">1. Identitas &amp; Profil Usaha</h2>
+                <h2 className="text-sm font-bold text-slate-900">2. Identitas &amp; Profil Usaha</h2>
                 <p className="text-xs text-slate-500">
                   Tampil di sidebar aplikasi, kop struk thermal, dan seluruh dokumen cetak A4.
                 </p>
@@ -494,7 +609,7 @@ export function StoreSettingsManager({
                     maxLength={120}
                     value={name}
                     onChange={(e) => setName(e.target.value)}
-                    placeholder="Contoh: Kopi Nusantara & Bakery"
+                    placeholder={selectedProfile.storeNamePlaceholder}
                     className={`${inputBaseClass} font-medium`}
                   />
                 </div>
@@ -513,7 +628,7 @@ export function StoreSettingsManager({
                     maxLength={120}
                     value={tagline}
                     onChange={(e) => setTagline(e.target.value)}
-                    placeholder="Contoh: Kopi Rumahan & Kue Fresh"
+                    placeholder={selectedProfile.taglinePlaceholder}
                     className={inputBaseClass}
                   />
                 </div>
@@ -601,7 +716,7 @@ export function StoreSettingsManager({
               </div>
               <div>
                 <h2 className="text-sm font-bold text-slate-900">
-                  2. Pajak (PB1 / PPN) &amp; Service Charge
+                  3. Pajak (PB1 / PPN) &amp; Service Charge
                 </h2>
                 <p className="text-xs text-slate-500">
                   Otomatis diterapkan pada perhitungan kasir (/pos) dan rincian struk transaksi.
@@ -832,7 +947,9 @@ export function StoreSettingsManager({
 
                   <div className="space-y-1.5 text-[11px] border-b border-dashed border-slate-300 pb-2.5">
                     <div>
-                      <p className="font-semibold text-slate-900">Es Kopi Susu Gula Aren</p>
+                      <p className="font-semibold text-slate-900">
+                        {selectedProfile.terms.receiptSampleItem1}
+                      </p>
                       <div className="flex justify-between text-slate-600 tabular-nums">
                         <span>2 x Rp 18.000</span>
                         <span className="font-semibold text-slate-900">Rp 36.000</span>
@@ -891,8 +1008,10 @@ export function StoreSettingsManager({
 
                   <div className="rounded-lg border border-slate-200 p-3 text-[11px] text-slate-600 space-y-1">
                     <div className="flex justify-between tabular-nums">
-                      <span>Contoh Item / Produk</span>
-                      <span className="font-semibold text-slate-900">20 porsi</span>
+                      <span>Contoh {selectedProfile.terms.itemSingular}</span>
+                      <span className="font-semibold text-slate-900">
+                        {businessType === 'fnb' ? '20 porsi' : '20 pcs'}
+                      </span>
                     </div>
                     <div className="flex justify-between tabular-nums">
                       <span>Penanggung Jawab</span>
@@ -912,6 +1031,15 @@ export function StoreSettingsManager({
           </div>
         </div>
       </div>
+      {/* Modal Request Penyesuaian Bidang Usaha */}
+      <BusinessCustomizationModal
+        open={showCustomizationModal}
+        storeId={savedStore.id}
+        storeName={savedStore.name}
+        userEmail={ownerEmail}
+        currentBusinessType={businessType}
+        onClose={() => setShowCustomizationModal(false)}
+      />
     </div>
   );
 }

@@ -24,17 +24,24 @@ import {
   BellRing,
   Crown,
   ClipboardCheck,
+  SlidersHorizontal,
 } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { normalizeRole, ROLE_META } from '@/lib/rbac';
 import { FINANCE_SUBMENU } from '@/components/finance/FinanceSubNav';
 import { OnlineOrderNotifier } from '@/components/online-orders/OnlineOrderNotifier';
 import { SubscriptionBanner } from '@/components/subscription/SubscriptionBanner';
+import { BusinessCustomizationModal } from '@/components/settings/BusinessCustomizationModal';
 import {
   NavigationProgressProvider,
   useNavigationProgress,
 } from '@/components/layout/NavigationProgress';
 import { getPlanDisplayName, type StoreAccessInfo } from '@/lib/subscription';
+import {
+  getBusinessProfile,
+  normalizeBusinessType,
+  type BusinessType,
+} from '@/lib/business-profile';
 import type { CanonicalStoreRole, StoreRole } from '@/types/database';
 
 interface DashboardShellProps {
@@ -42,6 +49,7 @@ interface DashboardShellProps {
   storeName: string;
   userEmail: string;
   role: StoreRole;
+  businessType?: BusinessType;
   access: StoreAccessInfo;
   children: ReactNode;
 }
@@ -194,6 +202,7 @@ function DashboardShellContent({
   storeName,
   userEmail,
   role,
+  businessType,
   access,
   children,
 }: DashboardShellProps) {
@@ -201,6 +210,7 @@ function DashboardShellContent({
   const router = useRouter();
   const { pendingHref, startNavigation } = useNavigationProgress();
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [customizationModalOpen, setCustomizationModalOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
   const [financeOpen, setFinanceOpen] = useState(pathname.startsWith('/finance'));
   const [incomingOrderCount, setIncomingOrderCount] = useState(0);
@@ -208,6 +218,8 @@ function DashboardShellContent({
   const activePath = pendingHref ?? pathname;
   const canonicalRole = normalizeRole(role);
   const badge = ROLE_META[canonicalRole];
+  const resolvedBusinessType = normalizeBusinessType(businessType);
+  const businessProfile = getBusinessProfile(resolvedBusinessType);
 
   // Tutup mobile drawer dengan tombol Escape
   useEffect(() => {
@@ -219,10 +231,45 @@ function DashboardShellContent({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [drawerOpen]);
 
-  const visibleNavItems = useMemo(
-    () => NAV_ITEMS.filter((item) => item.roles.includes(canonicalRole)),
-    [canonicalRole]
-  );
+  const visibleNavItems = useMemo(() => {
+    return NAV_ITEMS.filter((item) => {
+      if (!item.roles.includes(canonicalRole)) return false;
+      if (
+        item.href === '/ingredients' &&
+        !businessProfile.showRecipesAndMaterials &&
+        canonicalRole !== 'produksi'
+      ) {
+        return false;
+      }
+      if (item.href === '/online-orders' && !businessProfile.showOnlineOrders) {
+        return false;
+      }
+      return true;
+    }).map((item) => {
+      if (item.href === '/pos') {
+        return {
+          ...item,
+          label: businessProfile.terms.posNav,
+          shortLabel: businessProfile.terms.posShort,
+        };
+      }
+      if (item.href === '/products') {
+        return {
+          ...item,
+          label: businessProfile.terms.catalogNav,
+          shortLabel: businessProfile.terms.catalogShort,
+        };
+      }
+      if (item.href === '/ingredients') {
+        return {
+          ...item,
+          label: businessProfile.terms.materialsNav,
+          shortLabel: businessProfile.terms.materialsShort,
+        };
+      }
+      return item;
+    });
+  }, [canonicalRole, businessProfile]);
 
   const groupedNav = useMemo(() => {
     const order: NavGroupId[] = ['operasional', 'persediaan', 'keuangan', 'pengaturan'];
@@ -233,9 +280,27 @@ function DashboardShellContent({
       map.set(item.group, list);
     }
     return order
-      .map((id) => ({ id, label: NAV_GROUP_LABELS[id], items: map.get(id) ?? [] }))
+      .map((id) => ({
+        id,
+        label:
+          id === 'persediaan'
+            ? businessProfile.terms.persediaanGroupLabel
+            : NAV_GROUP_LABELS[id],
+        items: map.get(id) ?? [],
+      }))
       .filter((g) => g.items.length > 0);
-  }, [visibleNavItems]);
+  }, [visibleNavItems, businessProfile]);
+
+  const workspaceHint =
+    canonicalRole === 'owner'
+      ? businessProfile.terms.ownerWorkspaceHint
+      : canonicalRole === 'kasir'
+        ? businessProfile.showOnlineOrders
+          ? ROLE_WORKSPACE_HINT.kasir
+          : 'Fokus transaksi kasir & riwayat penjualan'
+        : businessProfile.showRecipesAndMaterials
+          ? ROLE_WORKSPACE_HINT.produksi
+          : 'Fokus stok, kartu stok & pengadaan distribusi';
 
   const showGroupHeadings = groupedNav.length > 1;
 
@@ -408,25 +473,25 @@ function DashboardShellContent({
               <p className="truncate text-sm font-bold text-slate-900 leading-tight" title={storeName}>
                 {storeName}
               </p>
-              <div className="mt-1 flex items-center gap-1.5">
+              <div className="mt-1 flex items-center gap-1.5 flex-wrap">
                 <span
                   className={`inline-flex items-center rounded-md border px-2 py-0.5 text-[10px] font-semibold leading-none ${badge.badgeClass}`}
                 >
                   {badge.label}
                 </span>
-                <span className="text-[10px] font-medium text-slate-400 truncate">PoshCash</span>
+                <span className="inline-flex items-center rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10px] font-medium text-slate-600 leading-none">
+                  {businessProfile.shortLabel}
+                </span>
               </div>
             </div>
           </div>
 
-          <p className="text-[11px] text-slate-500 leading-snug px-0.5">
-            {ROLE_WORKSPACE_HINT[canonicalRole]}
-          </p>
+          <p className="text-[11px] text-slate-500 leading-snug px-0.5">{workspaceHint}</p>
         </div>
 
         <nav className="flex-1 px-3 py-4 overflow-y-auto thin-scrollbar">{renderNavList()}</nav>
 
-        <div className="p-3.5 border-t border-slate-100 space-y-2.5 bg-slate-50/40">
+        <div className="p-3.5 border-t border-slate-100 space-y-2 bg-slate-50/40">
           {canonicalRole === 'owner' && (
             <Link
               href="/settings#paket-langganan"
@@ -444,6 +509,18 @@ function DashboardShellContent({
               <ChevronRight className="h-3.5 w-3.5 text-slate-400 shrink-0" />
             </Link>
           )}
+
+          <button
+            type="button"
+            onClick={() => setCustomizationModalOpen(true)}
+            className="w-full flex items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-white px-3 py-2 text-[11px] font-semibold text-slate-600 hover:border-emerald-200 hover:bg-emerald-50/40 hover:text-emerald-800 transition-colors"
+          >
+            <span className="flex items-center gap-1.5 min-w-0">
+              <SlidersHorizontal className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
+              <span className="truncate">Request Penyesuaian</span>
+            </span>
+            <ChevronRight className="h-3.5 w-3.5 text-slate-400 shrink-0" />
+          </button>
 
           <div className="flex items-center justify-between gap-2 px-1">
             <p className="truncate text-[11px] text-slate-500" title={userEmail}>
@@ -538,6 +615,17 @@ function DashboardShellContent({
             <div className="p-4 border-t border-slate-100 space-y-2.5 bg-slate-50/50">
               <button
                 type="button"
+                onClick={() => {
+                  setDrawerOpen(false);
+                  setCustomizationModalOpen(true);
+                }}
+                className="w-full inline-flex items-center justify-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50/70 px-3.5 py-2 text-xs font-semibold text-emerald-800 hover:bg-emerald-100/80"
+              >
+                <SlidersHorizontal className="h-3.5 w-3.5 text-emerald-600" />
+                Request Penyesuaian Bidang Usaha
+              </button>
+              <button
+                type="button"
                 onClick={handleLogout}
                 disabled={loggingOut}
                 className="w-full inline-flex items-center justify-center gap-2 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm font-semibold text-red-700 hover:bg-red-100 disabled:opacity-60"
@@ -567,14 +655,25 @@ function DashboardShellContent({
             role={canonicalRole}
             access={access}
           />
-          <OnlineOrderNotifier
-            storeId={storeId}
-            role={canonicalRole}
-            onIncomingCountChange={setIncomingOrderCount}
-          />
+          {businessProfile.showOnlineOrders && (
+            <OnlineOrderNotifier
+              storeId={storeId}
+              role={canonicalRole}
+              onIncomingCountChange={setIncomingOrderCount}
+            />
+          )}
           {children}
         </div>
       </main>
+
+      <BusinessCustomizationModal
+        open={customizationModalOpen}
+        storeId={storeId}
+        storeName={storeName}
+        userEmail={userEmail}
+        currentBusinessType={resolvedBusinessType}
+        onClose={() => setCustomizationModalOpen(false)}
+      />
 
       {/* Mobile Bottom Navigation */}
       <nav className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-sm border-t border-slate-200/90 px-1.5 py-1.5 print:hidden">

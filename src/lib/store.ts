@@ -1,8 +1,13 @@
 import { cache } from 'react';
+import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
 import { getDefaultRouteForRole, normalizeRole } from '@/lib/rbac';
 import { evaluateStoreAccess, type StoreAccessInfo } from '@/lib/subscription';
+import {
+  getBusinessTypeCookieName,
+  normalizeBusinessType,
+} from '@/lib/business-profile';
 import type { CanonicalStoreRole, Store } from '@/types/database';
 
 export interface ActiveStoreContext {
@@ -71,18 +76,37 @@ export const getActiveStoreContext = cache(async (): Promise<ActiveStoreContext>
     redirect('/onboarding');
   }
 
+  // Selesaikan profil bidang usaha: utamakan kolom DB stores.business_type,
+  // fallback aman ke cookie per toko (bila migrasi 020 belum dijalankan), bawaan 'fnb'.
+  let resolvedBusinessType = store.business_type;
+  if (!resolvedBusinessType) {
+    try {
+      const cookieStore = await cookies();
+      const cookieVal = cookieStore.get(getBusinessTypeCookieName(store.id))?.value;
+      resolvedBusinessType = normalizeBusinessType(cookieVal);
+    } catch {
+      resolvedBusinessType = 'fnb';
+    }
+  } else {
+    resolvedBusinessType = normalizeBusinessType(resolvedBusinessType);
+  }
+  const storeWithBusinessType: Store = {
+    ...store,
+    business_type: resolvedBusinessType,
+  };
+
   const canonicalRole = normalizeRole(activeMembership.role);
   const displayName =
     activeMembership.display_name?.trim() ||
     (user.email ? user.email.split('@')[0] : 'Pengguna');
-  const access = evaluateStoreAccess(store);
+  const access = evaluateStoreAccess(storeWithBusinessType);
 
   return {
     user: {
       id: user.id,
       email: user.email ?? '',
     },
-    store,
+    store: storeWithBusinessType,
     role: canonicalRole,
     displayName,
     access,
