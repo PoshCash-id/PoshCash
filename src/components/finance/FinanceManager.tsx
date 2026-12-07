@@ -53,7 +53,7 @@ interface FinanceManagerProps {
 }
 
 type DatePreset = 'today' | '7d' | '30d' | 'month' | 'custom';
-type PnlFormatMode = 'teramedik' | 'psak118_2027';
+type PnlFormatMode = 'ringkas' | 'psak118_2027';
 
 interface PnlLineItem {
   code: string;
@@ -662,7 +662,7 @@ export function FinanceManager({
         return;
       }
 
-      // Format Ringkas (teraMedik) tetap kompatibel penuh dengan endpoint ekspor bawaan
+      // Format Ringkas PoshCash tetap kompatibel penuh dengan endpoint ekspor bawaan
       const params = new URLSearchParams({
         store_id: store.id,
         from: fromDate,
@@ -752,11 +752,11 @@ export function FinanceManager({
         <div>
           <h1 className="text-2xl font-bold text-slate-900">Laporan Laba Rugi &amp; Pengeluaran</h1>
           <p className="text-sm text-slate-600 mt-0.5">
-            Tersedia tampilan ringkas ala teraMedik dan{' '}
+            Tersedia tampilan{' '}
             <span className="font-semibold text-emerald-700">
               Format Terbaru 2027 (PSAK 118 / IFRS 18)
             </span>{' '}
-            siap cetak A4 &amp; ekspor Excel.
+            dan Format Ringkas siap cetak A4 &amp; ekspor Excel.
           </p>
         </div>
 
@@ -883,14 +883,14 @@ export function FinanceManager({
             </button>
             <button
               type="button"
-              onClick={() => setPnlFormat('teramedik')}
+              onClick={() => setPnlFormat('ringkas')}
               className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
-                pnlFormat === 'teramedik'
+                pnlFormat === 'ringkas'
                   ? 'bg-white text-slate-900 shadow-2xs border border-slate-200'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              Format Ringkas (teraMedik)
+              Format Ringkas
             </button>
           </div>
         </div>
@@ -1467,14 +1467,14 @@ export function FinanceManager({
           </div>
         ) : (
           /* ================================================================= */
-          /* FORMAT RINGKAS (teraMedik) — P&L + Category Breakdown             */
+          /* FORMAT RINGKAS POSHCASH — P&L + Category Breakdown                */
           /* ================================================================= */
           <div className="grid grid-cols-1 xl:grid-cols-2 gap-5 print:grid-cols-1 print:gap-4">
             {/* Structured P&L Statement */}
             <div className="min-w-0 rounded-2xl bg-white border border-slate-200 p-5 shadow-xs space-y-3 break-inside-avoid print:border-slate-300 print:shadow-none print:p-4">
               <div className="flex items-center justify-between gap-2">
                 <h2 className="text-sm font-bold text-slate-900">
-                  Ringkasan Laporan Laba Rugi (teraMedik Style)
+                  Ringkasan Laporan Laba Rugi (Format Ringkas)
                 </h2>
                 <span className="text-[11px] font-medium text-slate-500">Ringkas</span>
               </div>

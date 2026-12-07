@@ -1,6 +1,6 @@
 -- =============================================================================
 -- 019_ar_ap_procurement_modules.sql
--- Perluasan Modul Keuangan & Pengadaan Hulu PoshCash (ala teraMedik + PSAK 118):
+-- Perluasan Modul Keuangan & Pengadaan Hulu PoshCash (Standar PSAK 118 / IFRS 18):
 -- - Piutang (AR): ar_invoices & ar_payments
 -- - Hutang Purchasing (AP): ap_bills & ap_payments
 -- - Pengadaan Hulu: procurement_requests (PR), procurement_orders (PO),

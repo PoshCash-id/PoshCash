@@ -56,7 +56,7 @@ export function formatDateID(isoDate: string | Date): string {
   return dateFormatter.format(date);
 }
 
-/** Format tanggal singkat DD/MM/YYYY ala teraMedik */
+/** Format tanggal singkat DD/MM/YYYY (WIB) */
 export function formatDateShortID(isoDate: string | Date | null | undefined): string {
   if (!isoDate) return '-';
   const date =

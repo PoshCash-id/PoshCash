@@ -531,7 +531,7 @@ export function BalanceSheetManager({
 
           {viewMode === 'comparative' ? (
             /* =============================================================== */
-            /* TAMPILAN KOMPARATIF: OPENING / MUTASI / CLOSING (teraMedik)     */
+            /* TAMPILAN KOMPARATIF: OPENING / MUTASI / CLOSING (POSHCASH)      */
             /* =============================================================== */
             <div className="space-y-5">
               {/* TABEL ASET */}
