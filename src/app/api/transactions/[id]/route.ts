@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
-import { checkStoreSubscriptionAccess } from '@/lib/api-auth';
+import { requireApiRole } from '@/lib/api-auth';
 
 export async function GET(
   _request: Request,
@@ -36,8 +36,8 @@ export async function GET(
       return NextResponse.json({ error: 'Transaksi tidak ditemukan.' }, { status: 404 });
     }
 
-    const subCheck = await checkStoreSubscriptionAccess(supabase, transaction.store_id);
-    if (!subCheck.ok) return subCheck.response;
+    const auth = await requireApiRole(supabase, transaction.store_id, ['owner', 'kasir']);
+    if (!auth.ok) return auth.response;
 
     const { data: items, error: itemsError } = await supabase
       .from('transaction_items')

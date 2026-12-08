@@ -11,6 +11,7 @@ export default async function DashboardLayout({ children }: { children: ReactNod
   if (!access.isValid) {
     return (
       <SubscriptionLockedScreen
+        key={store.id}
         store={store}
         userEmail={user.email}
         role={role}
@@ -21,6 +22,7 @@ export default async function DashboardLayout({ children }: { children: ReactNod
 
   return (
     <DashboardShell
+      key={store.id}
       storeId={store.id}
       storeName={store.name}
       userEmail={user.email}

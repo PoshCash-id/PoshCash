@@ -9,7 +9,7 @@ import {
   type ReactNode,
 } from 'react';
 import Link from 'next/link';
-import { usePathname, useRouter } from 'next/navigation';
+import { usePathname } from 'next/navigation';
 import {
   Store as StoreIcon,
   LayoutDashboard,
@@ -214,7 +214,6 @@ function DashboardShellContent({
   children,
 }: DashboardShellProps) {
   const pathname = usePathname();
-  const router = useRouter();
   const { pendingHref, startNavigation } = useNavigationProgress();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [customizationModalOpen, setCustomizationModalOpen] = useState(false);
@@ -342,9 +341,10 @@ function DashboardShellContent({
     setLoggingOut(true);
     try {
       const supabase = createClient();
+      await supabase.removeAllChannels().catch(() => undefined);
       await supabase.auth.signOut();
-      router.push('/login');
-      router.refresh();
+      // Hard navigation agar Next.js Router Cache, RSC cache, dan state klien benar-benar bersih sebelum akun lain masuk
+      window.location.assign('/login');
     } finally {
       setLoggingOut(false);
     }

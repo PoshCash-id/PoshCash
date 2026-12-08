@@ -17,9 +17,12 @@ interface OnlineOrderNotifierProps {
   onIncomingCountChange?: (count: number) => void;
 }
 
-const MUTE_STORAGE_KEY = 'warsita_online_order_muted';
 const CHIME_INTERVAL_MS = 15000;
 const FALLBACK_POLL_MS = 45000;
+
+function getMuteStorageKey(storeId: string): string {
+  return `poshcash:v1:${storeId}:online_order_muted`;
+}
 
 export const ONLINE_ORDERS_SYNC_EVENT = 'warsita:online-orders-updated';
 
@@ -47,13 +50,13 @@ export function OnlineOrderNotifier({
   const audioReadyRef = useRef(audioReady);
   audioReadyRef.current = audioReady;
 
-  // Muat preferensi mute dari localStorage
+  // Muat preferensi mute terisolasi per store_id dari localStorage
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    const saved = window.localStorage.getItem(MUTE_STORAGE_KEY);
-    if (saved === '1') setMuted(true);
+    const saved = window.localStorage.getItem(getMuteStorageKey(storeId));
+    setMuted(saved === '1');
     setAudioReady(isAudioUnlocked());
-  }, []);
+  }, [storeId]);
 
   const syncIncomingCount = useCallback(async () => {
     if (!isEligible) return;
@@ -187,7 +190,7 @@ export function OnlineOrderNotifier({
     setAudioReady(unlocked);
     if (muted) {
       setMuted(false);
-      window.localStorage.setItem(MUTE_STORAGE_KEY, '0');
+      window.localStorage.setItem(getMuteStorageKey(storeId), '0');
     }
     await playOnlineOrderChime();
   }
@@ -195,7 +198,7 @@ export function OnlineOrderNotifier({
   function handleToggleMute() {
     setMuted((prev) => {
       const next = !prev;
-      window.localStorage.setItem(MUTE_STORAGE_KEY, next ? '1' : '0');
+      window.localStorage.setItem(getMuteStorageKey(storeId), next ? '1' : '0');
       return next;
     });
   }

@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
-import { checkStoreSubscriptionAccess } from '@/lib/api-auth';
+import { requireApiRole } from '@/lib/api-auth';
 
 export async function GET(
   _request: Request,
@@ -32,11 +32,16 @@ export async function GET(
       return NextResponse.json({ error: 'Nota pembelian tidak ditemukan.' }, { status: 404 });
     }
 
-    const subCheck = await checkStoreSubscriptionAccess(supabase, purchase.store_id);
-    if (!subCheck.ok) return subCheck.response;
+    const auth = await requireApiRole(supabase, purchase.store_id, ['owner']);
+    if (!auth.ok) return auth.response;
 
     const [{ data: supplier }, { data: items }, { data: payments }] = await Promise.all([
-      supabase.from('suppliers').select('*').eq('id', purchase.supplier_id).maybeSingle(),
+      supabase
+        .from('suppliers')
+        .select('*')
+        .eq('id', purchase.supplier_id)
+        .eq('store_id', purchase.store_id)
+        .maybeSingle(),
       supabase
         .from('purchase_items')
         .select('*')
@@ -46,6 +51,7 @@ export async function GET(
         .from('purchase_payments')
         .select('*')
         .eq('purchase_id', purchase.id)
+        .eq('store_id', purchase.store_id)
         .order('payment_date', { ascending: false })
         .order('created_at', { ascending: false }),
     ]);

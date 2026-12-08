@@ -49,6 +49,7 @@ export async function GET(request: Request) {
         supabase
           .from('cashier_shift_movements')
           .select('*')
+          .eq('store_id', storeId)
           .eq('shift_id', myActiveShift.id)
           .order('created_at', { ascending: false }),
       ]);
