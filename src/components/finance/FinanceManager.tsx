@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import Link from 'next/link';
 import {
   Plus,
   Printer,
@@ -18,6 +19,7 @@ import {
   ChevronRight,
   CheckCircle2,
   AlertCircle,
+  AlertTriangle,
   Loader2,
   PieChart,
   X,
@@ -257,6 +259,24 @@ export function FinanceManager({
   const baseNetProfit = Number(summary.net_profit || 0);
   const grossMargin = netSales > 0 ? grossProfit / netSales : 0;
 
+  const journalSummary = useMemo(() => {
+    const revenueLines = journalPnlLines.filter((jl) => jl.account_type === 'revenue');
+    const expenseLines = journalPnlLines.filter((jl) => jl.account_type === 'expense');
+    const revenueTotal = revenueLines.reduce((s, jl) => s + Number(jl.net_amount || 0), 0);
+    const expenseTotal = expenseLines.reduce((s, jl) => s + Number(jl.net_amount || 0), 0);
+    return {
+      revenueLines,
+      expenseLines,
+      revenueTotal,
+      expenseTotal,
+      netImpact: revenueTotal - expenseTotal,
+    };
+  }, [journalPnlLines]);
+
+  // Laba/Rugi Bersih Format Ringkas disamakan penuh dengan PSAK 118 (termasuk mutasi Jurnal Manual/Otomatis)
+  const ringkasNetProfit = baseNetProfit + journalSummary.netImpact;
+  const totalRevenueForMargin = netSales + journalSummary.revenueTotal;
+
   // Perhitungan terstruktur Format Terbaru 2027 (PSAK 118 / IFRS 18)
   const psakData = useMemo(() => {
     const operatingRevenueItems: PnlLineItem[] = [
@@ -319,25 +339,25 @@ export function FinanceManager({
     if (invAdj > 0) {
       investingItems.push({
         code: '4201',
-        label: 'Pendapatan Investasi / Bunga Bank (Penyesuaian)',
+        label: 'Pendapatan Investasi / Bunga Bank (Simulasi Sementara)',
         amount: invAdj,
-        source: 'Penyesuaian',
+        source: 'Simulasi',
       });
     }
     if (finAdj > 0) {
       financingItems.push({
         code: '5301',
-        label: 'Beban Bunga Pinjaman / Pendanaan (Penyesuaian)',
+        label: 'Beban Bunga Pinjaman / Pendanaan (Simulasi Sementara)',
         amount: -finAdj,
-        source: 'Penyesuaian',
+        source: 'Simulasi',
       });
     }
     if (taxAdj > 0) {
       incomeTaxItems.push({
         code: '5401',
-        label: 'Estimasi Beban Pajak Penghasilan / PPh (Penyesuaian)',
+        label: 'Estimasi Beban Pajak Penghasilan / PPh (Simulasi Sementara)',
         amount: -taxAdj,
-        source: 'Penyesuaian',
+        source: 'Simulasi',
       });
     }
 
@@ -383,8 +403,9 @@ export function FinanceManager({
     adjIncomeTax,
   ]);
 
-  const effectiveNetProfit = pnlFormat === 'psak118_2027' ? psakData.psakNetProfit : baseNetProfit;
-  const netMargin = netSales > 0 ? effectiveNetProfit / netSales : 0;
+  const effectiveNetProfit =
+    pnlFormat === 'psak118_2027' ? psakData.psakNetProfit : ringkasNetProfit;
+  const netMargin = totalRevenueForMargin > 0 ? effectiveNetProfit / totalRevenueForMargin : 0;
 
   const profitStatus =
     effectiveNetProfit > 0
@@ -580,6 +601,35 @@ export function FinanceManager({
               ]),
         ];
 
+        // Ambil seluruh pengeluaran periode aktif (bukan hanya 15 baris halaman yang dipaginasi)
+        let fullPeriodExpenses: Expense[] = expenses;
+        try {
+          const allExpParams = new URLSearchParams({
+            store_id: store.id,
+            from: fromDate,
+            to: toDate,
+            all_expenses: '1',
+          });
+          const allExpRes = await fetch(`/api/finance?${allExpParams.toString()}`, {
+            credentials: 'same-origin',
+          });
+          if (allExpRes.ok) {
+            const allExpJson = (await allExpRes.json().catch(() => ({}))) as {
+              expenses?: Expense[];
+            };
+            if (Array.isArray(allExpJson.expenses)) {
+              fullPeriodExpenses = allExpJson.expenses;
+            }
+          }
+        } catch {
+          // Gunakan state halaman aktif hanya bila koneksi gagal
+        }
+
+        const fullExpensesTotal = fullPeriodExpenses.reduce(
+          (sum, e) => sum + Number(e.amount || 0),
+          0
+        );
+
         await downloadStandardExcel({
           storeId: store.id,
           storeName: store.name,
@@ -593,6 +643,15 @@ export function FinanceManager({
                 { label: 'Periode', value: `${fromDate} s/d ${toDate}` },
                 { label: 'Standar Penyajian', value: 'PSAK 118 / IFRS 18 (Format 2027)' },
                 { label: 'Sistem', value: 'PoshCash · by AlTech05' },
+                ...(psakData.hasAdjustments
+                  ? [
+                      {
+                        label: 'Catatan Simulasi',
+                        value:
+                          'Mengandung penyesuaian pratinjau sementara (tidak tercatat permanen ke Neraca kecuali dicatat via Jurnal Manual)',
+                      },
+                    ]
+                  : []),
               ],
               columns: [
                 { header: 'Kategori PSAK 118', key: 'kategori', width: 22 },
@@ -626,7 +685,10 @@ export function FinanceManager({
             {
               name: 'Rincian Pengeluaran',
               title: `${store.name} — Rincian Pengeluaran Operasional`,
-              meta: [{ label: 'Periode', value: `${fromDate} s/d ${toDate}` }],
+              meta: [
+                { label: 'Periode', value: `${fromDate} s/d ${toDate}` },
+                { label: 'Total Catatan', value: `${fullPeriodExpenses.length} transaksi` },
+              ],
               columns: [
                 { header: 'Tanggal', key: 'tanggal', width: 15 },
                 { header: 'Kategori', key: 'kategori', width: 22 },
@@ -639,7 +701,7 @@ export function FinanceManager({
                   numFmt: '#,##0',
                 },
               ],
-              rows: expenses.map((e) => ({
+              rows: fullPeriodExpenses.map((e) => ({
                 tanggal: e.expense_date,
                 kategori: e.category,
                 deskripsi: e.description || '-',
@@ -651,8 +713,8 @@ export function FinanceManager({
                   values: {
                     tanggal: '',
                     kategori: 'TOTAL PENGELUARAN PERIODE',
-                    deskripsi: `${summary.expense_count} catatan`,
-                    nominal: totalExpenses,
+                    deskripsi: `${fullPeriodExpenses.length} catatan`,
+                    nominal: fullExpensesTotal,
                   },
                 },
               ],
@@ -959,7 +1021,7 @@ export function FinanceManager({
           </div>
         </div>
 
-        {/* Penyesuaian Non-Operasi Opsional untuk PSAK 118 */}
+        {/* Penyesuaian Non-Operasi Opsional (Simulasi Sementara) untuk PSAK 118 */}
         {pnlFormat === 'psak118_2027' && (
           <div className="pt-1 border-t border-slate-100">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -970,8 +1032,8 @@ export function FinanceManager({
               >
                 <SlidersHorizontal className="h-3.5 w-3.5" />
                 {showPsakAdjustments
-                  ? 'Sembunyikan Penyesuaian Investasi / Pendanaan / PPh'
-                  : 'Tambah Penyesuaian Pos Investasi, Pendanaan, atau Estimasi PPh (Opsional)'}
+                  ? 'Sembunyikan Simulasi Penyesuaian (Investasi / Pendanaan / PPh)'
+                  : 'Simulasi Penyesuaian Pos Investasi, Pendanaan, atau Estimasi PPh (Pratinjau Sementara)'}
               </button>
               {psakData.hasAdjustments && (
                 <button
@@ -983,60 +1045,78 @@ export function FinanceManager({
                   }}
                   className="text-xs font-semibold text-red-600 hover:underline"
                 >
-                  Reset Penyesuaian
+                  Reset Simulasi
                 </button>
               )}
             </div>
 
             {showPsakAdjustments && (
-              <div className="mt-3 grid grid-cols-1 md:grid-cols-3 gap-3 rounded-xl border border-slate-200 bg-slate-50/60 p-3">
-                <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                    Kategori Investasi — Pendapatan Bunga/Investasi (Rp)
-                  </label>
-                  <input
-                    type="number"
-                    min={0}
-                    value={adjInvestingIncome}
-                    onChange={(e) => setAdjInvestingIncome(e.target.value)}
-                    placeholder="0"
-                    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm tabular-nums text-slate-900 focus:border-emerald-500 focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                    Kategori Pendanaan — Beban Bunga Pinjaman (Rp)
-                  </label>
-                  <input
-                    type="number"
-                    min={0}
-                    value={adjFinancingCost}
-                    onChange={(e) => setAdjFinancingCost(e.target.value)}
-                    placeholder="0"
-                    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm tabular-nums text-slate-900 focus:border-emerald-500 focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <div className="flex items-center justify-between gap-2 mb-1">
-                    <label className="block text-[11px] font-semibold text-slate-600">
-                      Pajak Penghasilan — Beban PPh (Rp)
-                    </label>
-                    <button
-                      type="button"
-                      onClick={() => setAdjIncomeTax(String(Math.round(netSales * 0.005)))}
-                      className="text-[10px] font-semibold text-emerald-700 hover:underline"
+              <div className="mt-3 space-y-3 rounded-xl border border-amber-200/90 bg-amber-50/40 p-3.5">
+                <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-900">
+                  <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-600 mt-0.5" />
+                  <p>
+                    <strong>Pratinjau / Simulasi Sementara:</strong> Angka di bawah ini{' '}
+                    <strong>tidak tersimpan permanen ke database maupun Neraca</strong> (akan kembali
+                    kosong saat halaman dimuat ulang). Untuk pencatatan resmi yang tercermin di
+                    Neraca, Buku Besar, dan Format Ringkas, catat melalui{' '}
+                    <Link
+                      href="/finance/journals"
+                      className="font-semibold underline text-amber-950 hover:text-emerald-700"
                     >
-                      Hitung PPh Final 0,5%
-                    </button>
+                      Jurnal Manual
+                    </Link>
+                    .
+                  </p>
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                      Simulasi Investasi — Pendapatan Bunga/Investasi (Rp)
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      value={adjInvestingIncome}
+                      onChange={(e) => setAdjInvestingIncome(e.target.value)}
+                      placeholder="0"
+                      className="w-full rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm tabular-nums text-slate-900 focus:border-emerald-500 focus:outline-none"
+                    />
                   </div>
-                  <input
-                    type="number"
-                    min={0}
-                    value={adjIncomeTax}
-                    onChange={(e) => setAdjIncomeTax(e.target.value)}
-                    placeholder="0"
-                    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm tabular-nums text-slate-900 focus:border-emerald-500 focus:outline-none"
-                  />
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                      Simulasi Pendanaan — Beban Bunga Pinjaman (Rp)
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      value={adjFinancingCost}
+                      onChange={(e) => setAdjFinancingCost(e.target.value)}
+                      placeholder="0"
+                      className="w-full rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm tabular-nums text-slate-900 focus:border-emerald-500 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <div className="flex items-center justify-between gap-2 mb-1">
+                      <label className="block text-[11px] font-semibold text-slate-600">
+                        Simulasi PPh — Estimasi Beban Pajak (Rp)
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => setAdjIncomeTax(String(Math.round(netSales * 0.005)))}
+                        className="text-[10px] font-semibold text-emerald-700 hover:underline"
+                      >
+                        Hitung PPh Final 0,5%
+                      </button>
+                    </div>
+                    <input
+                      type="number"
+                      min={0}
+                      value={adjIncomeTax}
+                      onChange={(e) => setAdjIncomeTax(e.target.value)}
+                      placeholder="0"
+                      className="w-full rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm tabular-nums text-slate-900 focus:border-emerald-500 focus:outline-none"
+                    />
+                  </div>
                 </div>
               </div>
             )}
@@ -1152,6 +1232,9 @@ export function FinanceManager({
             </p>
             <p className="mt-0.5 text-[11px] text-slate-500 print:text-slate-600">
               Net Margin: <strong>{formatPercent(netMargin)}</strong>
+              {pnlFormat === 'psak118_2027' && psakData.hasAdjustments && (
+                <span className="ml-1 text-amber-700 font-semibold">· Simulasi</span>
+              )}
             </p>
           </div>
         </div>
@@ -1457,6 +1540,15 @@ export function FinanceManager({
               </table>
             </div>
 
+            {psakData.hasAdjustments && (
+              <div className="border-t border-amber-200 px-5 py-2.5 text-[11px] text-amber-900 bg-amber-50/70">
+                * Catatan Simulasi: Laporan ini menyertakan kolom penyesuaian{' '}
+                <strong>pratinjau sementara</strong> (Investasi / Pendanaan / Estimasi PPh) yang
+                tidak tersimpan ke Neraca. Laba Bersih aktual tanpa simulasi adalah{' '}
+                <strong className="tabular-nums">{formatRupiah(ringkasNetProfit)}</strong>.
+              </div>
+            )}
+
             {Number(summary.total_tax || 0) > 0 && (
               <div className="border-t border-slate-100 px-5 py-2.5 text-[11px] text-slate-500 bg-slate-50/40">
                 * Catatan: Pajak penjualan (PB1/PPN) terkumpul sebesar{' '}
@@ -1482,7 +1574,7 @@ export function FinanceManager({
                 <div className="flex items-start justify-between gap-4 py-1.5 border-b border-slate-100 print:border-slate-200">
                   <span className="min-w-0 text-slate-600 print:text-slate-800">
                     <span className="font-mono text-xs text-slate-400 mr-2">4101</span>
-                    Omzet Bersih (Non-Void)
+                    Omzet Bersih (POS Non-Void)
                   </span>
                   <span className="shrink-0 whitespace-nowrap tabular-nums text-right font-semibold text-slate-900">
                     {formatRupiah(netSales)}
@@ -1514,6 +1606,44 @@ export function FinanceManager({
                     -{formatRupiah(totalExpenses)}
                   </span>
                 </div>
+                {journalSummary.revenueLines.map((jl) => (
+                  <div
+                    key={`ringkas-jrev-${jl.account_code}`}
+                    className="flex items-start justify-between gap-4 py-1.5 border-b border-slate-100 print:border-slate-200"
+                  >
+                    <span className="min-w-0 text-slate-600 print:text-slate-800">
+                      <span className="font-mono text-xs text-slate-400 mr-2">
+                        {jl.account_code}
+                      </span>
+                      {jl.account_name}{' '}
+                      <span className="text-[11px] text-slate-400">(Jurnal)</span>
+                    </span>
+                    <span className="shrink-0 whitespace-nowrap tabular-nums text-right font-semibold text-emerald-700 print:text-slate-900">
+                      {jl.net_amount >= 0
+                        ? `+${formatRupiah(jl.net_amount)}`
+                        : `-${formatRupiah(Math.abs(jl.net_amount))}`}
+                    </span>
+                  </div>
+                ))}
+                {journalSummary.expenseLines.map((jl) => (
+                  <div
+                    key={`ringkas-jexp-${jl.account_code}`}
+                    className="flex items-start justify-between gap-4 py-1.5 border-b border-slate-100 print:border-slate-200"
+                  >
+                    <span className="min-w-0 text-slate-600 print:text-slate-800">
+                      <span className="font-mono text-xs text-slate-400 mr-2">
+                        {jl.account_code}
+                      </span>
+                      {jl.account_name}{' '}
+                      <span className="text-[11px] text-slate-400">(Jurnal)</span>
+                    </span>
+                    <span className="shrink-0 whitespace-nowrap tabular-nums text-right font-semibold text-red-600 print:text-slate-900">
+                      {jl.net_amount >= 0
+                        ? `-${formatRupiah(jl.net_amount)}`
+                        : `+${formatRupiah(Math.abs(jl.net_amount))}`}
+                    </span>
+                  </div>
+                ))}
                 <div className="flex items-center justify-between gap-4 py-2.5 px-3 rounded-xl bg-slate-100/80 print:border print:border-slate-400">
                   <div className="min-w-0 flex flex-wrap items-center gap-2">
                     <span className="font-bold text-slate-900">Laba / Rugi Bersih</span>
@@ -1526,7 +1656,7 @@ export function FinanceManager({
                   <span
                     className={`shrink-0 whitespace-nowrap tabular-nums text-right text-base font-extrabold ${profitStatus.text}`}
                   >
-                    {formatRupiah(baseNetProfit)}
+                    {formatRupiah(ringkasNetProfit)}
                   </span>
                 </div>
                 {Number(summary.total_tax || 0) > 0 && (

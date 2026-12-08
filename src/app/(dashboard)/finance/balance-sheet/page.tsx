@@ -1,6 +1,7 @@
 import { requireStoreRole } from '@/lib/store';
 import { createClient } from '@/lib/supabase/server';
 import { getPreviousIsoDate } from '@/lib/finance-pnl';
+import { enrichBalanceSheetReport } from '@/lib/finance-auto-journal';
 import { BalanceSheetManager } from '@/components/finance/BalanceSheetManager';
 import type { BalanceSheetReport } from '@/types/database';
 
@@ -38,6 +39,25 @@ export default async function FinanceBalanceSheetPage() {
     }),
   ]);
 
+  const [enrichedClosing, enrichedOpening] = await Promise.all([
+    closingError
+      ? Promise.resolve(null)
+      : enrichBalanceSheetReport(
+          supabase,
+          store.id,
+          asOfDate,
+          (closingData ?? null) as BalanceSheetReport | null
+        ),
+    openingError
+      ? Promise.resolve(null)
+      : enrichBalanceSheetReport(
+          supabase,
+          store.id,
+          openingDate,
+          (openingData ?? null) as BalanceSheetReport | null
+        ),
+  ]);
+
   const initialError =
     closingError?.code === 'PGRST202' || closingError?.code === '42P01'
       ? 'Fungsi Neraca belum tersedia. Silakan jalankan migrasi 015_finance_accounting_module.sql di Supabase SQL Editor.'
@@ -49,10 +69,8 @@ export default async function FinanceBalanceSheetPage() {
       initialFromDate={fromDate}
       initialAsOfDate={asOfDate}
       initialOpeningDate={openingDate}
-      initialReport={(closingData ?? null) as BalanceSheetReport | null}
-      initialOpeningReport={
-        openingError ? null : ((openingData ?? null) as BalanceSheetReport | null)
-      }
+      initialReport={enrichedClosing}
+      initialOpeningReport={enrichedOpening}
       initialError={initialError}
     />
   );

@@ -31,6 +31,7 @@ import {
 } from '@/lib/enterprise-storage';
 import type { CanonicalStoreRole, Store, Supplier } from '@/types/database';
 import type {
+  PoStatus,
   ProcurementItem,
   ProcurementOrder,
   ProcurementReceipt,
@@ -65,6 +66,52 @@ interface ProcurementManagerProps {
 }
 
 type StageTab = 'pr' | 'po' | 'grn' | 'dist';
+
+function getProcItemKey(item: ProcurementItem): string {
+  if (item.ref_id) {
+    return `${item.item_type}:${item.ref_id.toLowerCase()}`;
+  }
+  return `name:${item.name.trim().toLowerCase()}`;
+}
+
+function computePoStatusFromReceipts(
+  po: ProcurementOrder,
+  allReceipts: ProcurementReceipt[]
+): PoStatus {
+  const orderedMap = new Map<string, number>();
+  for (const it of po.items) {
+    const qty = Number(it.qty_ordered ?? it.qty_requested ?? 0);
+    if (qty <= 0) continue;
+    const key = getProcItemKey(it);
+    orderedMap.set(key, (orderedMap.get(key) ?? 0) + qty);
+  }
+
+  const receivedMap = new Map<string, number>();
+  let totalReceived = 0;
+  for (const r of allReceipts) {
+    if (r.status === 'voided') continue;
+    if (r.po_id !== po.id && r.po_number !== po.po_number) continue;
+    for (const it of r.items) {
+      const qty = Number(it.qty_received ?? 0);
+      if (qty <= 0) continue;
+      totalReceived += qty;
+      const key = getProcItemKey(it);
+      receivedMap.set(key, (receivedMap.get(key) ?? 0) + qty);
+    }
+  }
+
+  let fullyReceived = orderedMap.size > 0;
+  for (const [key, orderedQty] of orderedMap.entries()) {
+    if ((receivedMap.get(key) ?? 0) + 0.0001 < orderedQty) {
+      fullyReceived = false;
+      break;
+    }
+  }
+
+  if (fullyReceived) return 'received';
+  if (totalReceived > 0) return 'partial_received';
+  return po.status;
+}
 
 function createEmptyProcItem(): ProcurementItem {
   return {
@@ -192,6 +239,20 @@ export function ProcurementManager({
     index: number,
     catalogId: string
   ) {
+    if (!catalogId) {
+      setter((prev) =>
+        prev.map((it, idx) =>
+          idx !== index
+            ? it
+            : {
+                ...it,
+                item_type: 'custom',
+                ref_id: null,
+              }
+        )
+      );
+      return;
+    }
     const found = catalog.find((c) => c.id === catalogId);
     if (!found) return;
     setter((prev) =>
@@ -205,7 +266,9 @@ export function ProcurementManager({
               name: found.name,
               unit: found.unit,
               unit_price: found.unit_price,
-              subtotal: (it.qty_requested || 1) * found.unit_price,
+              subtotal:
+                Number(it.qty_received ?? it.qty_ordered ?? it.qty_requested ?? 1) *
+                found.unit_price,
             }
       )
     );
@@ -229,23 +292,40 @@ export function ProcurementManager({
     setShowPoForm(true);
   }
 
-  // Konversi 1-klik: PO -> GRN
+  // Konversi 1-klik: PO -> GRN (hitung sisa kuantitas jika sebelumnya sudah diterima sebagian)
   function startGrnFromPo(po: ProcurementOrder) {
+    const receivedByKey = new Map<string, number>();
+    for (const r of receipts) {
+      if (r.status === 'voided') continue;
+      if (r.po_id !== po.id && r.po_number !== po.po_number) continue;
+      for (const item of r.items) {
+        const key = getProcItemKey(item);
+        receivedByKey.set(key, (receivedByKey.get(key) ?? 0) + Number(item.qty_received ?? 0));
+      }
+    }
+
     setGrnPoId(po.id);
     setGrnPoNumber(po.po_number);
     setGrnSupplierId(po.supplier_id ?? '');
     setGrnSupplierName(po.supplier_name);
     setGrnDate(todayIso);
-    setGrnNotes(`Penerimaan atas PO ${po.po_number}`);
+    setGrnNotes(
+      po.status === 'partial_received'
+        ? `Penerimaan lanjutan atas PO ${po.po_number}`
+        : `Penerimaan atas PO ${po.po_number}`
+    );
     setGrnItems(
       po.items.map((it) => {
         const ordered = Number(it.qty_ordered ?? it.qty_requested ?? 1);
+        const alreadyReceived = receivedByKey.get(getProcItemKey(it)) ?? 0;
+        const remaining = Math.max(0, Math.round((ordered - alreadyReceived) * 1000) / 1000);
+        const suggestedQty = remaining > 0 ? remaining : ordered;
         return {
           ...it,
           qty_ordered: ordered,
-          qty_received: ordered,
+          qty_received: suggestedQty,
           qty_rejected: 0,
-          subtotal: ordered * it.unit_price,
+          subtotal: suggestedQty * it.unit_price,
         };
       })
     );
@@ -547,6 +627,13 @@ export function ProcurementManager({
       const json = (await res.json().catch(() => ({}))) as {
         storageMode?: 'supabase' | 'local_fallback';
         grn?: ProcurementReceipt;
+        po_status?: PoStatus | null;
+        stock_sync?: {
+          synced_products: number;
+          synced_ingredients: number;
+          skipped_custom: number;
+          warnings: string[];
+        };
         error?: string;
       };
       if (!res.ok) {
@@ -556,7 +643,12 @@ export function ProcurementManager({
       const saved = json.grn ?? newGrn;
       const nextGrn = [saved, ...receipts];
       const nextPo = grnPoId
-        ? orders.map((o) => (o.id === grnPoId ? { ...o, status: 'received' as const } : o))
+        ? orders.map((o) => {
+            if (o.id !== grnPoId) return o;
+            const resolvedStatus =
+              json.po_status ?? computePoStatusFromReceipts(o, nextGrn);
+            return { ...o, status: resolvedStatus };
+          })
         : orders;
 
       if (json.storageMode === 'local_fallback' || storageMode === 'local_fallback') {
@@ -573,9 +665,29 @@ export function ProcurementManager({
       setGrnInvoiceNo('');
       setGrnNotes('');
       setGrnItems([createEmptyProcItem()]);
+
+      const syncedTotal =
+        (json.stock_sync?.synced_products ?? 0) + (json.stock_sync?.synced_ingredients ?? 0);
+      const syncMsg =
+        syncedTotal > 0
+          ? ` ${syncedTotal} item katalog otomatis masuk stok fisik & kartu stok.`
+          : json.stock_sync && json.stock_sync.skipped_custom > 0
+            ? ' Item manual (non-katalog) tidak menambah stok katalog.'
+            : '';
+      const poStatusLabel =
+        json.po_status === 'partial_received'
+          ? ' Status PO: Diterima Sebagian.'
+          : json.po_status === 'received'
+            ? ' Status PO: Diterima Penuh.'
+            : '';
+      const warnMsg =
+        json.stock_sync?.warnings && json.stock_sync.warnings.length > 0
+          ? ` Catatan: ${json.stock_sync.warnings[0]}`
+          : '';
+
       setFeedback({
         type: 'success',
-        text: `Penerimaan Barang ${saved.grn_number} dicatat & siap ditarik menjadi Hutang A/P.`,
+        text: `Penerimaan Barang ${saved.grn_number} dicatat & siap ditarik menjadi Hutang A/P.${syncMsg}${poStatusLabel}${warnMsg}`,
       });
     } finally {
       setSaving(false);
@@ -1552,7 +1664,8 @@ export function ProcurementManager({
                   <table className="w-full text-left border-collapse text-xs">
                     <thead>
                       <tr className="bg-slate-50 border-b border-slate-200 text-slate-600">
-                        <th className="px-3 py-2">Nama Barang</th>
+                        <th className="px-3 py-2 w-44">Katalog</th>
+                        <th className="px-2 py-2">Nama Barang</th>
                         <th className="px-2 py-2 w-24 text-right">Qty Pesan</th>
                         <th className="px-2 py-2 w-24">Satuan</th>
                         <th className="px-2 py-2 w-36 text-right">Harga Satuan</th>
@@ -1563,6 +1676,20 @@ export function ProcurementManager({
                     <tbody className="divide-y divide-slate-100">
                       {poItems.map((it, idx) => (
                         <tr key={it.id}>
+                          <td className="p-2">
+                            <select
+                              value={it.ref_id ?? ''}
+                              onChange={(e) => applyCatalogToList(setPoItems, idx, e.target.value)}
+                              className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2 py-1.5 text-xs"
+                            >
+                              <option value="">-- Input manual --</option>
+                              {catalog.map((c) => (
+                                <option key={c.id} value={c.id}>
+                                  [{c.item_type === 'ingredient' ? 'Bahan' : 'Produk'}] {c.name}
+                                </option>
+                              ))}
+                            </select>
+                          </td>
                           <td className="p-2">
                             <input
                               type="text"
@@ -1723,10 +1850,20 @@ export function ProcurementManager({
                             className={`inline-flex rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase ${
                               po.status === 'received'
                                 ? 'bg-emerald-100 text-emerald-800'
-                                : 'bg-blue-100 text-blue-800'
+                                : po.status === 'partial_received'
+                                  ? 'bg-amber-100 text-amber-800'
+                                  : po.status === 'cancelled'
+                                    ? 'bg-slate-100 text-slate-500'
+                                    : 'bg-blue-100 text-blue-800'
                             }`}
                           >
-                            {po.status === 'received' ? 'Sudah Diterima (GRN)' : 'Dikirim ke Supplier'}
+                            {po.status === 'received'
+                              ? 'Sudah Diterima (GRN)'
+                              : po.status === 'partial_received'
+                                ? 'Diterima Sebagian'
+                                : po.status === 'cancelled'
+                                  ? 'Dibatalkan'
+                                  : 'Dikirim ke Supplier'}
                           </span>
                         </td>
                         <td className="px-4 py-3">
@@ -1739,13 +1876,15 @@ export function ProcurementManager({
                               <Printer className="h-3 w-3" />
                               Cetak SP
                             </button>
-                            {po.status !== 'received' && (
+                            {po.status !== 'received' && po.status !== 'cancelled' && (
                               <button
                                 type="button"
                                 onClick={() => startGrnFromPo(po)}
                                 className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-emerald-700"
                               >
-                                Terima Barang (GRN)
+                                {po.status === 'partial_received'
+                                  ? 'Terima Sisa (GRN)'
+                                  : 'Terima Barang (GRN)'}
                                 <ArrowRight className="h-3 w-3" />
                               </button>
                             )}
@@ -1879,114 +2018,158 @@ export function ProcurementManager({
                 </div>
               </div>
 
-              <div className="overflow-x-auto rounded-xl border border-slate-200">
-                <table className="w-full text-left border-collapse text-xs">
-                  <thead>
-                    <tr className="bg-slate-50 border-b border-slate-200 text-slate-600">
-                      <th className="px-3 py-2">Nama Barang</th>
-                      <th className="px-2 py-2 w-20 text-right">Qty PO</th>
-                      <th className="px-2 py-2 w-24 text-right">Qty Diterima</th>
-                      <th className="px-2 py-2 w-20 text-right">Retur</th>
-                      <th className="px-2 py-2 w-20">Satuan</th>
-                      <th className="px-2 py-2 w-32 text-right">Harga Beli</th>
-                      <th className="px-3 py-2 w-32 text-right">Nominal</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {grnItems.map((it, idx) => (
-                      <tr key={it.id}>
-                        <td className="p-2">
-                          <input
-                            type="text"
-                            value={it.name}
-                            onChange={(e) =>
-                              setGrnItems((prev) =>
-                                prev.map((row, i) =>
-                                  i === idx ? { ...row, name: e.target.value } : row
-                                )
-                              )
-                            }
-                            placeholder="Nama barang..."
-                            className="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs"
-                          />
-                        </td>
-                        <td className="p-2 text-right tabular-nums text-slate-500">
-                          {it.qty_ordered ?? it.qty_requested}
-                        </td>
-                        <td className="p-2">
-                          <input
-                            type="number"
-                            min={0}
-                            step="any"
-                            value={it.qty_received ?? 0}
-                            onChange={(e) =>
-                              setGrnItems((prev) =>
-                                prev.map((row, i) =>
-                                  i === idx
-                                    ? { ...row, qty_received: Number(e.target.value) || 0 }
-                                    : row
-                                )
-                              )
-                            }
-                            className="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-right font-semibold tabular-nums text-xs"
-                          />
-                        </td>
-                        <td className="p-2">
-                          <input
-                            type="number"
-                            min={0}
-                            step="any"
-                            value={it.qty_rejected ?? 0}
-                            onChange={(e) =>
-                              setGrnItems((prev) =>
-                                prev.map((row, i) =>
-                                  i === idx
-                                    ? { ...row, qty_rejected: Number(e.target.value) || 0 }
-                                    : row
-                                )
-                              )
-                            }
-                            className="w-full rounded-lg border border-slate-200 px-2 py-1.5 text-right tabular-nums text-xs"
-                          />
-                        </td>
-                        <td className="p-2">
-                          <input
-                            type="text"
-                            value={it.unit}
-                            onChange={(e) =>
-                              setGrnItems((prev) =>
-                                prev.map((row, i) =>
-                                  i === idx ? { ...row, unit: e.target.value } : row
-                                )
-                              )
-                            }
-                            className="w-full rounded-lg border border-slate-200 px-2 py-1.5 text-xs"
-                          />
-                        </td>
-                        <td className="p-2">
-                          <input
-                            type="number"
-                            min={0}
-                            value={it.unit_price}
-                            onChange={(e) =>
-                              setGrnItems((prev) =>
-                                prev.map((row, i) =>
-                                  i === idx
-                                    ? { ...row, unit_price: Number(e.target.value) || 0 }
-                                    : row
-                                )
-                              )
-                            }
-                            className="w-full rounded-lg border border-slate-200 px-2 py-1.5 text-right tabular-nums text-xs"
-                          />
-                        </td>
-                        <td className="px-3 py-2 text-right font-semibold tabular-nums">
-                          {formatRupiah((it.qty_received ?? 0) * it.unit_price)}
-                        </td>
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-[11px] text-emerald-800 bg-emerald-50 border border-emerald-200/80 rounded-lg px-2.5 py-1.5">
+                    Item yang terhubung ke <strong>Katalog (Produk / Bahan Baku)</strong> otomatis menambah stok fisik, memperbarui harga pokok/beli (WAC), dan tercatat di Kartu Stok saat GRN disimpan.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setGrnItems((prev) => [...prev, createEmptyProcItem()])}
+                    className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700"
+                  >
+                    <Plus className="h-3 w-3" />
+                    Tambah Baris
+                  </button>
+                </div>
+                <div className="overflow-x-auto rounded-xl border border-slate-200">
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr className="bg-slate-50 border-b border-slate-200 text-slate-600">
+                        <th className="px-3 py-2 w-44">Katalog (Sinkron Stok)</th>
+                        <th className="px-2 py-2">Nama Barang</th>
+                        <th className="px-2 py-2 w-20 text-right">Qty PO</th>
+                        <th className="px-2 py-2 w-24 text-right">Qty Diterima</th>
+                        <th className="px-2 py-2 w-20 text-right">Retur</th>
+                        <th className="px-2 py-2 w-20">Satuan</th>
+                        <th className="px-2 py-2 w-32 text-right">Harga Beli</th>
+                        <th className="px-3 py-2 w-32 text-right">Nominal</th>
+                        <th className="px-2 py-2 w-8" />
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {grnItems.map((it, idx) => (
+                        <tr key={it.id}>
+                          <td className="p-2">
+                            <select
+                              value={it.ref_id ?? ''}
+                              onChange={(e) => applyCatalogToList(setGrnItems, idx, e.target.value)}
+                              className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2 py-1.5 text-xs"
+                            >
+                              <option value="">-- Non-katalog --</option>
+                              {catalog.map((c) => (
+                                <option key={c.id} value={c.id}>
+                                  [{c.item_type === 'ingredient' ? 'Bahan' : 'Produk'}] {c.name}
+                                </option>
+                              ))}
+                            </select>
+                          </td>
+                          <td className="p-2">
+                            <input
+                              type="text"
+                              value={it.name}
+                              onChange={(e) =>
+                                setGrnItems((prev) =>
+                                  prev.map((row, i) =>
+                                    i === idx ? { ...row, name: e.target.value } : row
+                                  )
+                                )
+                              }
+                              placeholder="Nama barang..."
+                              className="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs"
+                            />
+                          </td>
+                          <td className="p-2 text-right tabular-nums text-slate-500">
+                            {it.qty_ordered ?? it.qty_requested}
+                          </td>
+                          <td className="p-2">
+                            <input
+                              type="number"
+                              min={0}
+                              step="any"
+                              value={it.qty_received ?? 0}
+                              onChange={(e) =>
+                                setGrnItems((prev) =>
+                                  prev.map((row, i) =>
+                                    i === idx
+                                      ? { ...row, qty_received: Number(e.target.value) || 0 }
+                                      : row
+                                  )
+                                )
+                              }
+                              className="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-right font-semibold tabular-nums text-xs"
+                            />
+                          </td>
+                          <td className="p-2">
+                            <input
+                              type="number"
+                              min={0}
+                              step="any"
+                              value={it.qty_rejected ?? 0}
+                              onChange={(e) =>
+                                setGrnItems((prev) =>
+                                  prev.map((row, i) =>
+                                    i === idx
+                                      ? { ...row, qty_rejected: Number(e.target.value) || 0 }
+                                      : row
+                                  )
+                                )
+                              }
+                              className="w-full rounded-lg border border-slate-200 px-2 py-1.5 text-right tabular-nums text-xs"
+                            />
+                          </td>
+                          <td className="p-2">
+                            <input
+                              type="text"
+                              value={it.unit}
+                              onChange={(e) =>
+                                setGrnItems((prev) =>
+                                  prev.map((row, i) =>
+                                    i === idx ? { ...row, unit: e.target.value } : row
+                                  )
+                                )
+                              }
+                              className="w-full rounded-lg border border-slate-200 px-2 py-1.5 text-xs"
+                            />
+                          </td>
+                          <td className="p-2">
+                            <input
+                              type="number"
+                              min={0}
+                              value={it.unit_price}
+                              onChange={(e) =>
+                                setGrnItems((prev) =>
+                                  prev.map((row, i) =>
+                                    i === idx
+                                      ? { ...row, unit_price: Number(e.target.value) || 0 }
+                                      : row
+                                  )
+                                )
+                              }
+                              className="w-full rounded-lg border border-slate-200 px-2 py-1.5 text-right tabular-nums text-xs"
+                            />
+                          </td>
+                          <td className="px-3 py-2 text-right font-semibold tabular-nums">
+                            {formatRupiah((it.qty_received ?? 0) * it.unit_price)}
+                          </td>
+                          <td className="p-2 text-center">
+                            {grnItems.length > 1 && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setGrnItems((prev) => prev.filter((_, i) => i !== idx))
+                                }
+                                className="text-slate-400 hover:text-red-600"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               </div>
 
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -2111,14 +2294,19 @@ export function ProcurementManager({
       {/* =================================================================== */}
       {activeTab === 'dist' && (
         <div className="space-y-4 print:hidden">
-          <div className="flex items-center justify-between">
-            <h2 className="text-base font-bold text-slate-900">
-              4. Distribusi Barang (Pengiriman &amp; Verifikasi Antar Gudang / Unit)
-            </h2>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <h2 className="text-base font-bold text-slate-900">
+                4. Distribusi Barang (Pengiriman &amp; Verifikasi Antar Gudang / Unit)
+              </h2>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Mencatat perpindahan &amp; verifikasi serah-terima internal antar lokasi tanpa menggandakan penambahan stok yang sudah masuk dari GRN.
+              </p>
+            </div>
             <button
               type="button"
               onClick={() => setShowDistForm((v) => !v)}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-700"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-700 self-start sm:self-auto"
             >
               <Plus className="h-4 w-4" />
               Buat Distribusi Barang

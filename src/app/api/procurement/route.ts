@@ -2,11 +2,31 @@ import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { requireApiRole } from '@/lib/api-auth';
 import type {
+  PoStatus,
+  ProcurementItem,
   ProcurementOrder,
   ProcurementReceipt,
   ProcurementRequest,
   StockDistribution,
 } from '@/types/enterprise';
+
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function isUuid(value: string | null | undefined): value is string {
+  return typeof value === 'string' && UUID_REGEX.test(value.trim());
+}
+
+function getProcurementItemKey(item: ProcurementItem): string {
+  if (isUuid(item.ref_id)) {
+    return `${item.item_type}:${item.ref_id.trim().toLowerCase()}`;
+  }
+  return `name:${String(item.name ?? '').trim().toLowerCase()}`;
+}
+
+function roundTo(value: number, decimals: number): number {
+  const factor = 10 ** decimals;
+  return Math.round(value * factor) / factor;
+}
 
 function isTableMissing(err: { code?: string; message?: string } | null): boolean {
   if (!err) return false;
@@ -215,6 +235,7 @@ export async function POST(request: Request) {
 
     if (body.action === 'create_grn' && body.grn) {
       const grn = body.grn;
+      const grnItems = Array.isArray(grn.items) ? grn.items : [];
       const { data, error } = await supabase
         .from('procurement_receipts')
         .insert({
@@ -229,7 +250,7 @@ export async function POST(request: Request) {
           supplier_invoice_no: grn.supplier_invoice_no || null,
           warehouse_name: grn.warehouse_name,
           notes: grn.notes || null,
-          items: grn.items ?? [],
+          items: grnItems,
           total_amount: grn.total_amount,
           status: 'received',
           received_by: auth.userId,
@@ -243,18 +264,255 @@ export async function POST(request: Request) {
       }
       if (error) return NextResponse.json({ error: error.message }, { status: 400 });
 
-      if (grn.po_id) {
-        await supabase
-          .from('procurement_orders')
-          .update({ status: 'received' })
-          .eq('id', grn.po_id)
-          .eq('store_id', storeId);
+      const savedGrn = data as ProcurementReceipt;
+      const logNotePrefix = `Penerimaan GRN ${savedGrn.grn_number}${
+        savedGrn.po_number ? ` (PO ${savedGrn.po_number})` : ''
+      } — Supplier: ${savedGrn.supplier_name}`;
+
+      // 1. Sinkronisasi otomatis stok fisik, HPP/harga beli (WAC), & kartu stok untuk item ber-ref_id katalog
+      let syncedProducts = 0;
+      let syncedIngredients = 0;
+      let skippedCustom = 0;
+      const warnings: string[] = [];
+
+      for (const item of grnItems) {
+        const qtyReceived = Number(item.qty_received ?? 0);
+        if (qtyReceived <= 0) continue;
+
+        if (!isUuid(item.ref_id)) {
+          skippedCustom += 1;
+          continue;
+        }
+
+        const refId = item.ref_id.trim();
+        const incomingPrice = Math.max(0, Number(item.unit_price ?? 0));
+
+        if (item.item_type === 'product') {
+          const qtyAdded = Math.round(qtyReceived);
+          if (qtyAdded <= 0) continue;
+
+          const { data: prodRow, error: prodErr } = await supabase
+            .from('products')
+            .select('id, name, stock, cost_price')
+            .eq('id', refId)
+            .eq('store_id', storeId)
+            .single();
+
+          if (prodErr || !prodRow) {
+            warnings.push(`Produk "${item.name}" tidak ditemukan di katalog toko.`);
+            continue;
+          }
+
+          const stockBefore = Math.max(0, Number(prodRow.stock ?? 0));
+          const stockAfter = stockBefore + qtyAdded;
+          const oldCost = Math.max(0, Number(prodRow.cost_price ?? 0));
+          let nextCostPrice = oldCost;
+
+          if (incomingPrice > 0) {
+            if (stockBefore > 0 && oldCost > 0) {
+              nextCostPrice = roundTo(
+                (stockBefore * oldCost + qtyAdded * incomingPrice) / stockAfter,
+                2
+              );
+            } else {
+              nextCostPrice = roundTo(incomingPrice, 2);
+            }
+          }
+
+          const { error: updProdErr } = await supabase
+            .from('products')
+            .update({
+              stock: stockAfter,
+              cost_price: nextCostPrice,
+            })
+            .eq('id', prodRow.id)
+            .eq('store_id', storeId);
+
+          if (updProdErr) {
+            warnings.push(`Gagal update stok produk "${prodRow.name}": ${updProdErr.message}`);
+            continue;
+          }
+
+          const { error: logErr } = await supabase.from('stock_logs').insert({
+            store_id: storeId,
+            product_id: prodRow.id,
+            transaction_id: null,
+            change_type: 'restock',
+            quantity_change: qtyAdded,
+            stock_before: stockBefore,
+            stock_after: stockAfter,
+            notes: logNotePrefix,
+            created_by: auth.userId,
+          });
+
+          if (logErr) {
+            warnings.push(`Stok "${prodRow.name}" bertambah, namun gagal mencatat kartu stok: ${logErr.message}`);
+          }
+          syncedProducts += 1;
+        } else if (item.item_type === 'ingredient') {
+          const { data: ingRow, error: ingErr } = await supabase
+            .from('ingredients')
+            .select('id, name, current_stock, unit_cost, base_unit, purchase_unit, conversion_factor')
+            .eq('id', refId)
+            .eq('store_id', storeId)
+            .single();
+
+          if (ingErr || !ingRow) {
+            warnings.push(`Bahan baku "${item.name}" tidak ditemukan di katalog toko.`);
+            continue;
+          }
+
+          const itemUnitNorm = String(item.unit ?? '').trim().toLowerCase();
+          const purchaseUnitNorm = String(ingRow.purchase_unit ?? '').trim().toLowerCase();
+          const baseUnitNorm = String(ingRow.base_unit ?? '').trim().toLowerCase();
+          const conversionFactor = Number(ingRow.conversion_factor ?? 1);
+          const usesPurchaseUnit =
+            Boolean(itemUnitNorm) &&
+            itemUnitNorm === purchaseUnitNorm &&
+            purchaseUnitNorm !== baseUnitNorm &&
+            conversionFactor > 0;
+
+          const qtyInBase = roundTo(
+            usesPurchaseUnit ? qtyReceived * conversionFactor : qtyReceived,
+            3
+          );
+          if (qtyInBase <= 0) continue;
+
+          const stockBefore = Math.max(0, Number(ingRow.current_stock ?? 0));
+          const stockAfter = roundTo(stockBefore + qtyInBase, 3);
+          const oldCost = Math.max(0, Number(ingRow.unit_cost ?? 0));
+          const lineCost = qtyReceived * incomingPrice;
+          const costPerBase = qtyInBase > 0 ? lineCost / qtyInBase : oldCost;
+          let nextUnitCost = oldCost;
+
+          if (incomingPrice > 0) {
+            if (stockBefore > 0 && oldCost > 0) {
+              nextUnitCost = roundTo(
+                (stockBefore * oldCost + lineCost) / stockAfter,
+                4
+              );
+            } else {
+              nextUnitCost = roundTo(costPerBase, 4);
+            }
+          }
+
+          const { error: updIngErr } = await supabase
+            .from('ingredients')
+            .update({
+              current_stock: stockAfter,
+              unit_cost: nextUnitCost,
+            })
+            .eq('id', ingRow.id)
+            .eq('store_id', storeId);
+
+          if (updIngErr) {
+            warnings.push(`Gagal update stok bahan "${ingRow.name}": ${updIngErr.message}`);
+            continue;
+          }
+
+          const { error: ingLogErr } = await supabase.from('ingredient_stock_logs').insert({
+            store_id: storeId,
+            ingredient_id: ingRow.id,
+            change_qty: qtyInBase,
+            balance_after: stockAfter,
+            unit_cost: incomingPrice > 0 ? roundTo(costPerBase, 4) : oldCost,
+            reference_type: 'purchase',
+            reference_id: savedGrn.id,
+            notes: logNotePrefix,
+            created_by: auth.userId,
+          });
+
+          if (ingLogErr) {
+            warnings.push(
+              `Stok bahan "${ingRow.name}" bertambah, namun gagal mencatat log bahan baku: ${ingLogErr.message}`
+            );
+          }
+          syncedIngredients += 1;
+        } else {
+          skippedCustom += 1;
+        }
       }
 
-      return NextResponse.json({ storageMode: 'supabase', grn: data });
+      // 2. Hitung status PO secara akurat ('partial_received' vs 'received') berdasarkan akumulasi seluruh GRN aktif
+      let resolvedPoStatus: PoStatus | null = null;
+      if (grn.po_id) {
+        const [{ data: poRow }, { data: allPoReceipts }] = await Promise.all([
+          supabase
+            .from('procurement_orders')
+            .select('id, items, status')
+            .eq('id', grn.po_id)
+            .eq('store_id', storeId)
+            .single(),
+          supabase
+            .from('procurement_receipts')
+            .select('items, status')
+            .eq('po_id', grn.po_id)
+            .eq('store_id', storeId)
+            .neq('status', 'voided'),
+        ]);
+
+        if (poRow) {
+          const orderedByKey = new Map<string, number>();
+          const poItems = Array.isArray(poRow.items) ? (poRow.items as ProcurementItem[]) : [];
+          for (const poItem of poItems) {
+            const qtyOrdered = Number(poItem.qty_ordered ?? poItem.qty_requested ?? 0);
+            if (qtyOrdered <= 0) continue;
+            const key = getProcurementItemKey(poItem);
+            orderedByKey.set(key, (orderedByKey.get(key) ?? 0) + qtyOrdered);
+          }
+
+          const receivedByKey = new Map<string, number>();
+          let totalReceivedAcrossReceipts = 0;
+          for (const r of allPoReceipts ?? []) {
+            const rItems = Array.isArray(r.items) ? (r.items as ProcurementItem[]) : [];
+            for (const rItem of rItems) {
+              const qtyRec = Number(rItem.qty_received ?? 0);
+              if (qtyRec <= 0) continue;
+              totalReceivedAcrossReceipts += qtyRec;
+              const key = getProcurementItemKey(rItem);
+              receivedByKey.set(key, (receivedByKey.get(key) ?? 0) + qtyRec);
+            }
+          }
+
+          let allFullyReceived = orderedByKey.size > 0;
+          for (const [key, orderedQty] of orderedByKey.entries()) {
+            const recQty = receivedByKey.get(key) ?? 0;
+            if (recQty + 0.0001 < orderedQty) {
+              allFullyReceived = false;
+              break;
+            }
+          }
+
+          resolvedPoStatus = allFullyReceived
+            ? 'received'
+            : totalReceivedAcrossReceipts > 0
+              ? 'partial_received'
+              : (poRow.status as PoStatus);
+
+          await supabase
+            .from('procurement_orders')
+            .update({ status: resolvedPoStatus })
+            .eq('id', grn.po_id)
+            .eq('store_id', storeId);
+        }
+      }
+
+      return NextResponse.json({
+        storageMode: 'supabase',
+        grn: savedGrn,
+        po_status: resolvedPoStatus,
+        stock_sync: {
+          synced_products: syncedProducts,
+          synced_ingredients: syncedIngredients,
+          skipped_custom: skippedCustom,
+          warnings,
+        },
+      });
     }
 
     if (body.action === 'create_distribution' && body.distribution) {
+      // Distribusi mencatat perpindahan/serah-terima internal antar gudang/unit
+      // tanpa menggandakan penambahan stok yang sudah masuk saat GRN.
       const dist = body.distribution;
       const { data, error } = await supabase
         .from('stock_distributions')
@@ -284,7 +542,33 @@ export async function POST(request: Request) {
     }
 
     if (body.action === 'verify_distribution' && body.dist_id) {
-      const { error } = await supabase
+      const { data: distRow, error: fetchErr } = await supabase
+        .from('stock_distributions')
+        .select('id, status')
+        .eq('id', body.dist_id)
+        .eq('store_id', storeId)
+        .single();
+
+      if (isTableMissing(fetchErr)) {
+        return NextResponse.json({ storageMode: 'local_fallback' });
+      }
+      if (fetchErr || !distRow) {
+        return NextResponse.json({ error: 'Dokumen distribusi tidak ditemukan.' }, { status: 404 });
+      }
+      if (distRow.status === 'verified') {
+        return NextResponse.json(
+          { error: 'Distribusi barang ini sudah diverifikasi sebelumnya.' },
+          { status: 409 }
+        );
+      }
+      if (distRow.status === 'cancelled') {
+        return NextResponse.json(
+          { error: 'Distribusi barang yang dibatalkan tidak dapat diverifikasi.' },
+          { status: 409 }
+        );
+      }
+
+      const { data: updatedDist, error } = await supabase
         .from('stock_distributions')
         .update({
           status: 'verified',
@@ -292,12 +576,18 @@ export async function POST(request: Request) {
           verified_at: new Date().toISOString(),
         })
         .eq('id', body.dist_id)
-        .eq('store_id', storeId);
+        .eq('store_id', storeId)
+        .eq('status', 'pending_verify')
+        .select('id')
+        .maybeSingle();
 
-      if (isTableMissing(error)) {
-        return NextResponse.json({ storageMode: 'local_fallback' });
-      }
       if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+      if (!updatedDist) {
+        return NextResponse.json(
+          { error: 'Status distribusi berubah atau sudah diverifikasi.' },
+          { status: 409 }
+        );
+      }
       return NextResponse.json({ storageMode: 'supabase', ok: true });
     }
 

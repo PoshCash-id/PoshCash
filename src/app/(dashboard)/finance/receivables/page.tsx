@@ -36,7 +36,7 @@ export default async function FinanceReceivablesPage() {
       .order('code', { ascending: true }),
     supabase
       .from('transactions')
-      .select('id, receipt_number, customer_name, total_amount, created_at')
+      .select('id, receipt_number, customer_name, total_amount, payment_method, status, created_at')
       .eq('store_id', store.id)
       .eq('status', 'completed')
       .order('created_at', { ascending: false })

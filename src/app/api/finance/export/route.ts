@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import ExcelJS from 'exceljs';
 import { createClient } from '@/lib/supabase/server';
 import { requireApiRole } from '@/lib/api-auth';
+import { fetchJournalPnlLines } from '@/lib/finance-pnl';
 
 export const runtime = 'nodejs';
 
@@ -105,6 +106,7 @@ export async function GET(request: Request) {
       { data: store },
       { data: summary, error: summaryError },
       { data: expenses, error: expensesError },
+      journalPnlLines,
     ] = await Promise.all([
       supabase.from('stores').select('name, address, phone').eq('id', storeId).single(),
       supabase.rpc('get_finance_summary', {
@@ -113,6 +115,7 @@ export async function GET(request: Request) {
         p_to_date: toDate,
       }),
       expensesQuery,
+      fetchJournalPnlLines(supabase, storeId, fromDate, toDate),
     ]);
 
     if (summaryError || expensesError || !summary) {
@@ -129,9 +132,18 @@ export async function GET(request: Request) {
     const totalCogs = Number(summary.total_cogs || 0);
     const grossProfit = Number(summary.gross_profit || 0);
     const totalExpenses = Number(summary.total_expenses || 0);
-    const netProfit = Number(summary.net_profit || 0);
+    const baseNetProfit = Number(summary.net_profit || 0);
+
+    const journalRevenueLines = journalPnlLines.filter((jl) => jl.account_type === 'revenue');
+    const journalExpenseLines = journalPnlLines.filter((jl) => jl.account_type === 'expense');
+    const journalRevenueTotal = journalRevenueLines.reduce((s, jl) => s + Number(jl.net_amount || 0), 0);
+    const journalExpenseTotal = journalExpenseLines.reduce((s, jl) => s + Number(jl.net_amount || 0), 0);
+
+    const totalRevenueForMargin = netSales + journalRevenueTotal;
+    const netProfit = baseNetProfit + journalRevenueTotal - journalExpenseTotal;
     const grossMarginPct = netSales > 0 ? ((grossProfit / netSales) * 100).toFixed(1) : '0.0';
-    const netMarginPct = netSales > 0 ? ((netProfit / netSales) * 100).toFixed(1) : '0.0';
+    const netMarginPct =
+      totalRevenueForMargin > 0 ? ((netProfit / totalRevenueForMargin) * 100).toFixed(1) : '0.0';
     const statusLabel = netProfit > 0 ? 'UNTUNG' : netProfit < 0 ? 'RUGI' : 'IMPAS';
 
     // -------------------------------------------------------------------------
@@ -209,6 +221,28 @@ export async function GET(request: Request) {
         value: totalExpenses,
         note: `${summary.expense_count} catatan pengeluaran`,
       },
+      ...(journalRevenueLines.length > 0
+        ? [
+            {
+              label: 'Pendapatan dari Jurnal Manual / A/R',
+              value: journalRevenueTotal,
+              note: journalRevenueLines
+                .map((jl) => `${jl.account_code} ${jl.account_name}`)
+                .join(', '),
+            },
+          ]
+        : []),
+      ...(journalExpenseLines.length > 0
+        ? [
+            {
+              label: 'Beban dari Jurnal Manual / A/P',
+              value: journalExpenseTotal,
+              note: journalExpenseLines
+                .map((jl) => `${jl.account_code} ${jl.account_name}`)
+                .join(', '),
+            },
+          ]
+        : []),
       {
         label: 'Laba / Rugi Bersih (Net Profit)',
         value: netProfit,
@@ -223,6 +257,43 @@ export async function GET(request: Request) {
       styleDataRow(r, 3, Boolean(item.bold), item.fill);
       r.getCell(2).numFmt = '#,##0';
       r.getCell(2).alignment = { vertical: 'middle', horizontal: 'right' };
+    }
+
+    if (journalPnlLines.length > 0) {
+      sheet.addRow([]);
+      const jSecTitle = sheet.addRow(['1B. RINCIAN MUTASI LABA RUGI DARI JURNAL MANUAL / OTOMATIS']);
+      jSecTitle.getCell(1).font = {
+        name: 'Calibri',
+        size: 11,
+        bold: true,
+        color: { argb: 'FF0F172A' },
+      };
+
+      const jHeader = sheet.addRow(['Kode & Nama Akun', 'Kategori', 'Dampak Laba (Rp)']);
+      styleTableHeader(jHeader, 3);
+      jHeader.getCell(3).alignment = { vertical: 'middle', horizontal: 'right' };
+
+      for (const jl of journalPnlLines) {
+        const signedImpact =
+          jl.account_type === 'revenue' ? Number(jl.net_amount || 0) : -Number(jl.net_amount || 0);
+        const r = sheet.addRow([
+          `${jl.account_code} - ${jl.account_name}`,
+          jl.account_type === 'revenue' ? 'Pendapatan' : 'Beban',
+          signedImpact,
+        ]);
+        styleDataRow(r, 3);
+        r.getCell(3).numFmt = '#,##0;(#,##0);"-"';
+        r.getCell(3).alignment = { vertical: 'middle', horizontal: 'right' };
+      }
+
+      const jNetRow = sheet.addRow([
+        'TOTAL DAMPAK JURNAL TERHADAP LABA',
+        `${journalPnlLines.length} akun`,
+        journalRevenueTotal - journalExpenseTotal,
+      ]);
+      styleDataRow(jNetRow, 3, true, SUBTOTAL_FILL);
+      jNetRow.getCell(3).numFmt = '#,##0;(#,##0);"-"';
+      jNetRow.getCell(3).alignment = { vertical: 'middle', horizontal: 'right' };
     }
 
     sheet.addRow([]);

@@ -10,6 +10,7 @@ import {
   Receipt,
   CheckCircle2,
   AlertCircle,
+  AlertTriangle,
   Trash2,
   Ban,
   Clock,
@@ -52,7 +53,17 @@ export interface PosQuickOrder {
   receipt_number: string;
   customer_name: string | null;
   total_amount: number;
+  payment_method?: string | null;
+  status?: string | null;
   created_at: string;
+}
+
+function formatPosMethodLabel(method?: string | null): string {
+  const m = (method ?? '').toLowerCase();
+  if (m === 'cash') return 'Tunai';
+  if (m === 'qris') return 'QRIS';
+  if (m === 'transfer') return 'Transfer';
+  return 'Lunas';
 }
 
 interface ReceivablesManagerProps {
@@ -407,6 +418,18 @@ export function ReceivablesManager({
   function handlePullPosOrder(orderId: string) {
     const order = recentPosOrders.find((o) => o.id === orderId);
     if (!order) return;
+
+    const isPaidPosOrder = !order.status || order.status === 'completed';
+    if (isPaidPosOrder) {
+      const methodLabel = formatPosMethodLabel(order.payment_method);
+      const proceed = window.confirm(
+        `Perhatian: Struk POS ${order.receipt_number} (${formatRupiah(order.total_amount)}) sudah berstatus LUNAS (${methodLabel}) di Kasir & Laporan Keuangan.\n\n` +
+          `Menarik struk POS yang sudah lunas ke Piutang (A/R) dapat menduplikasi pencatatan omzet dan kas.\n\n` +
+          `Lanjutkan menambahkan struk ini hanya jika transaksi tersebut memang perlu ditagihkan ulang ke penjamin/korporat?`
+      );
+      if (!proceed) return;
+    }
+
     if (!invPartyName.trim() && order.customer_name) {
       setInvPartyName(order.customer_name);
     }
@@ -428,6 +451,11 @@ export function ReceivablesManager({
       return [...prev, pulled];
     });
   }
+
+  const pulledPosItems = useMemo(
+    () => invItems.filter((item) => Boolean(item.ref_receipt)),
+    [invItems]
+  );
 
   async function handleCreateInvoice(e: React.FormEvent) {
     e.preventDefault();
@@ -488,6 +516,7 @@ export function ReceivablesManager({
       const json = (await res.json().catch(() => ({}))) as {
         storageMode?: 'supabase' | 'local_fallback';
         invoice?: ArInvoice;
+        warning?: string | null;
         error?: string;
       };
 
@@ -513,7 +542,9 @@ export function ReceivablesManager({
       setInvItems([createEmptyItem()]);
       setFeedback({
         type: 'success',
-        text: `Tagihan piutang ${saved.invoice_number} berhasil dibuat.`,
+        text: json.warning
+          ? `Tagihan piutang ${saved.invoice_number} berhasil dibuat. Catatan: ${json.warning}`
+          : `Tagihan piutang ${saved.invoice_number} berhasil dibuat & terjurnal otomatis ke Piutang Usaha (1103).`,
       });
     } catch {
       setFeedback({ type: 'error', text: 'Gangguan jaringan saat menyimpan tagihan.' });
@@ -1203,7 +1234,7 @@ export function ReceivablesManager({
                 </div>
                 <div className="md:col-span-3">
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Tarik dari Transaksi POS (Opsional)
+                    Tarik Struk POS (Opsional · Sudah Lunas)
                   </label>
                   <select
                     defaultValue=""
@@ -1213,13 +1244,13 @@ export function ReceivablesManager({
                         e.target.value = '';
                       }
                     }}
-                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700 focus:border-emerald-500 focus:outline-none"
+                    className="w-full rounded-xl border border-amber-200 bg-amber-50/50 px-3 py-2 text-xs text-slate-700 focus:border-emerald-500 focus:outline-none"
                   >
-                    <option value="">+ Pilih Struk POS untuk ditambahkan...</option>
+                    <option value="">+ Pilih Struk POS (status Lunas)...</option>
                     {recentPosOrders.map((tx) => (
                       <option key={tx.id} value={tx.id}>
-                        {tx.receipt_number} — {tx.customer_name || 'Umum'} (
-                        {formatRupiah(tx.total_amount)})
+                        [LUNAS · {formatPosMethodLabel(tx.payment_method)}] {tx.receipt_number} —{' '}
+                        {tx.customer_name || 'Umum'} ({formatRupiah(tx.total_amount)})
                       </option>
                     ))}
                   </select>
@@ -1312,6 +1343,22 @@ export function ReceivablesManager({
 
               {/* Rincian Item Tagihan */}
               <div className="space-y-2">
+                {pulledPosItems.length > 0 && (
+                  <div className="flex items-start gap-2.5 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900">
+                    <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600 mt-0.5" />
+                    <div className="space-y-0.5">
+                      <p className="font-semibold">
+                        Peringatan Duplikasi: {pulledPosItems.length} baris ditarik dari transaksi POS
+                        berstatus LUNAS ({pulledPosItems.map((i) => i.ref_receipt).join(', ')}).
+                      </p>
+                      <p className="text-[11px] text-amber-800">
+                        Transaksi POS yang sudah selesai otomatis masuk omzet &amp; kas kasir.
+                        Pastikan penarikan ini memang ditagihkan ulang ke penjamin/korporat agar
+                        tidak menggandakan pendapatan dan kas.
+                      </p>
+                    </div>
+                  </div>
+                )}
                 <div className="flex items-center justify-between">
                   <p className="text-xs font-semibold text-slate-700">Rincian Item Tagihan</p>
                   <button
@@ -1349,6 +1396,11 @@ export function ReceivablesManager({
                               placeholder="Deskripsi item / layanan..."
                               className="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs focus:border-emerald-500 focus:outline-none"
                             />
+                            {item.ref_receipt && (
+                              <span className="mt-1 inline-flex items-center gap-1 rounded-md border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">
+                                POS Lunas: {item.ref_receipt}
+                              </span>
+                            )}
                           </td>
                           <td className="p-2">
                             <input

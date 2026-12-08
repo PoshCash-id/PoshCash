@@ -275,6 +275,7 @@ export function PayablesManager({
   function applyPurchaseSourceToForm(sourceId: string) {
     const src = purchaseSources.find((p) => p.id === sourceId);
     if (!src) return;
+    const alreadyPaid = Math.max(0, Number(src.total_amount || 0) - Number(src.remaining_amount || 0));
     setSupplierId(src.supplier_id);
     setSupplierName(src.supplier_name);
     setInvoiceNo(src.invoice_number);
@@ -283,6 +284,9 @@ export function PayablesManager({
     setPoRef(src.invoice_number);
     setApDate(src.purchase_date);
     setDueDate(addDaysIso(src.purchase_date, 30));
+    setPpnRate('0');
+    setPphRate('0');
+    setDpAmount(String(alreadyPaid));
     setBillNotes(src.notes || `Penarikan data Pembelian ${src.invoice_number}`);
     setApItems([
       {
@@ -619,6 +623,8 @@ export function PayablesManager({
       });
       const json = (await res.json().catch(() => ({}))) as {
         storageMode?: 'supabase' | 'local_fallback';
+        grn_restored?: boolean;
+        warning?: string | null;
         error?: string;
       };
       if (!res.ok) {
@@ -631,10 +637,42 @@ export function PayablesManager({
       );
       if (json.storageMode === 'local_fallback' || storageMode === 'local_fallback') {
         syncLocal(nextBills, payments);
+        if (bill.grn_reference) {
+          const localGrns = readStoreCollection<ProcurementReceipt>(
+            store.id,
+            'procurement_receipts',
+            []
+          );
+          if (localGrns.length > 0) {
+            const restoredGrns = localGrns.map((g) =>
+              g.grn_number === bill.grn_reference && g.status === 'billed_ap'
+                ? { ...g, status: 'received' as const, ap_bill_number: null }
+                : g
+            );
+            writeStoreCollection(store.id, 'procurement_receipts', restoredGrns);
+            setReceipts(restoredGrns);
+          }
+        }
       } else {
         setBills(nextBills);
+        if (bill.grn_reference) {
+          setReceipts((prev) =>
+            prev.map((g) =>
+              g.grn_number === bill.grn_reference && g.status === 'billed_ap'
+                ? { ...g, status: 'received' as const, ap_bill_number: null }
+                : g
+            )
+          );
+        }
       }
-      setFeedback({ type: 'success', text: `Hutang ${bill.ap_number} dibatalkan.` });
+      const grnInfo = bill.grn_reference
+        ? ` GRN ${bill.grn_reference} dipulihkan ke status siap ditagihkan ulang.`
+        : '';
+      const warnInfo = json.warning ? ` Catatan: ${json.warning}` : '';
+      setFeedback({
+        type: 'success',
+        text: `Hutang ${bill.ap_number} dibatalkan.${grnInfo}${warnInfo}`,
+      });
     } finally {
       setSaving(false);
     }
@@ -731,6 +769,8 @@ export function PayablesManager({
       const json = (await res.json().catch(() => ({}))) as {
         storageMode?: 'supabase' | 'local_fallback';
         payment?: ApPayment;
+        synced_purchase_count?: number;
+        warning?: string | null;
         error?: string;
       };
       if (!res.ok) {
@@ -775,11 +815,16 @@ export function PayablesManager({
       setGiroNo('');
       setGiroDate('');
       setPayNotes('');
+      const syncPurchaseInfo =
+        (json.synced_purchase_count ?? 0) > 0
+          ? ` ${json.synced_purchase_count} nota Pembelian ikut diperbarui.`
+          : '';
+      const warnText = json.warning ? ` Catatan: ${json.warning}` : '';
       setFeedback({
         type: 'success',
         text:
           savedPay.approval_status === 'paid'
-            ? `Pembayaran ${savedPay.payment_number} sebesar ${formatRupiah(savedPay.total_paid)} telah dicatat & melunasi hutang.`
+            ? `Pembayaran ${savedPay.payment_number} sebesar ${formatRupiah(savedPay.total_paid)} telah dicatat & terjurnal otomatis.${syncPurchaseInfo}${warnText}`
             : `Pengajuan pembayaran ${savedPay.payment_number} dibuat dan menunggu approval.`,
       });
     } catch {
@@ -892,6 +937,7 @@ export function PayablesManager({
       });
       const json = (await res.json().catch(() => ({}))) as {
         storageMode?: 'supabase' | 'local_fallback';
+        warning?: string | null;
         error?: string;
       };
       if (!res.ok) {
@@ -947,7 +993,12 @@ export function PayablesManager({
         setBills(nextBills);
         setPayments(nextPayments);
       }
-      setFeedback({ type: 'success', text: `Pembayaran ${pay.payment_number} dibatalkan.` });
+      setFeedback({
+        type: 'success',
+        text: json.warning
+          ? `Pembayaran ${pay.payment_number} dibatalkan. ${json.warning}`
+          : `Pembayaran ${pay.payment_number} dibatalkan & jurnal otomatis telah di-void.`,
+      });
     } finally {
       setSaving(false);
     }

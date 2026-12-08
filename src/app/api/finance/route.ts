@@ -45,6 +45,7 @@ export async function GET(request: Request) {
     const toDate = (searchParams.get('to') ?? '').trim();
     const category = (searchParams.get('category') ?? 'all').trim();
     const search = (searchParams.get('search') ?? '').trim();
+    const allExpenses = searchParams.get('all_expenses') === '1';
     const page = Math.max(1, Number.parseInt(searchParams.get('page') ?? '1', 10) || 1);
     const pageSize = Math.min(
       50,
@@ -57,6 +58,24 @@ export async function GET(request: Request) {
 
     if (!isValidDate(fromDate) || !isValidDate(toDate) || fromDate > toDate) {
       return NextResponse.json({ error: 'Rentang tanggal tidak valid.' }, { status: 400 });
+    }
+
+    // Mode cepat untuk ekspor Excel penuh seluruh pengeluaran periode aktif (maks 5000 baris)
+    if (allExpenses) {
+      const { data: fullExpenses, error: fullExpErr } = await supabase
+        .from('expenses')
+        .select('*')
+        .eq('store_id', storeId)
+        .gte('expense_date', fromDate)
+        .lte('expense_date', toDate)
+        .order('expense_date', { ascending: false })
+        .order('created_at', { ascending: false })
+        .limit(5000);
+
+      if (fullExpErr) {
+        return NextResponse.json({ error: fullExpErr.message }, { status: 400 });
+      }
+      return NextResponse.json({ expenses: fullExpenses ?? [] });
     }
 
     // 1. Query terpaginasi untuk riwayat pengeluaran

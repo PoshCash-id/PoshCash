@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { requireApiRole } from '@/lib/api-auth';
 import { getPreviousIsoDate } from '@/lib/finance-pnl';
+import { enrichBalanceSheetReport } from '@/lib/finance-auto-journal';
 import type { BalanceSheetReport } from '@/types/database';
 
 export async function GET(request: Request) {
@@ -50,9 +51,26 @@ export async function GET(request: Request) {
       );
     }
 
+    const [enrichedClosing, enrichedOpening] = await Promise.all([
+      enrichBalanceSheetReport(
+        supabase,
+        storeId,
+        asOfDate,
+        (closingData ?? null) as BalanceSheetReport | null
+      ),
+      openingError
+        ? Promise.resolve(null)
+        : enrichBalanceSheetReport(
+            supabase,
+            storeId,
+            openingDate,
+            (openingData ?? null) as BalanceSheetReport | null
+          ),
+    ]);
+
     return NextResponse.json({
-      report: closingData as BalanceSheetReport,
-      openingReport: openingError ? null : ((openingData ?? null) as BalanceSheetReport | null),
+      report: enrichedClosing as BalanceSheetReport,
+      openingReport: enrichedOpening,
       fromDate,
       openingDate,
     });
