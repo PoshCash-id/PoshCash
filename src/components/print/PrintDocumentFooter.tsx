@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { formatDateTimeWIB } from '@/lib/format';
+import { formatStaffName } from '@/lib/staff-name';
 import type { Store } from '@/types/database';
 
 interface PrintDocumentFooterProps {
@@ -24,6 +25,8 @@ export function PrintDocumentFooter({ store, printedBy }: PrintDocumentFooterPro
     return () => window.removeEventListener('beforeprint', refreshTime);
   }, []);
 
+  const safePrintedBy = printedBy ? formatStaffName(printedBy, 'Petugas') : '';
+
   return (
     <div className="hidden print:flex items-end justify-between gap-4 border-t border-dashed border-slate-400 pt-2.5 mt-6 text-[10px] text-slate-600 break-inside-avoid">
       <div className="max-w-[65%] space-y-0.5">
@@ -36,7 +39,7 @@ export function PrintDocumentFooter({ store, printedBy }: PrintDocumentFooterPro
         <p suppressHydrationWarning>
           Dicetak: {printedAt || formatDateTimeWIB(new Date().toISOString())}
         </p>
-        {printedBy && <p>Petugas: {printedBy}</p>}
+        {safePrintedBy && <p>Petugas: {safePrintedBy}</p>}
       </div>
     </div>
   );

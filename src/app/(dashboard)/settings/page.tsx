@@ -4,7 +4,7 @@ import { fetchStoreBillingSummary } from '@/lib/subscription-server';
 import { StoreSettingsManager } from '@/components/settings/StoreSettingsManager';
 
 export default async function SettingsPage() {
-  const [{ store, user, access }, supabase] = await Promise.all([
+  const [{ store, user, displayName, access }, supabase] = await Promise.all([
     requireStoreRole(['owner']),
     createClient(),
   ]);
@@ -15,6 +15,7 @@ export default async function SettingsPage() {
     <StoreSettingsManager
       initialStore={store}
       ownerEmail={user.email}
+      ownerDisplayName={displayName}
       access={access}
       billingSummary={billingSummary}
     />

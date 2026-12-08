@@ -27,6 +27,7 @@ import {
   formatRupiah,
 } from '@/lib/format';
 import { downloadStandardExcel } from '@/lib/excel-client';
+import { formatStaffName } from '@/lib/staff-name';
 import {
   addDaysIso,
   diffDaysFromToday,
@@ -2929,7 +2930,9 @@ export function PayablesManager({
                           {formatDateTimeWIB(step.timestamp)}
                         </span>
                       </div>
-                      <p className="text-slate-600 mt-0.5">Oleh: {step.actor}</p>
+                      <p className="text-slate-600 mt-0.5">
+                        Oleh: {formatStaffName(step.actor, 'Owner')}
+                      </p>
                       {step.note && <p className="text-slate-500 italic mt-0.5">{step.note}</p>}
                     </div>
                   </div>

@@ -25,6 +25,7 @@ import { PrintDocumentHeader } from '@/components/print/PrintDocumentHeader';
 import { PrintDocumentFooter } from '@/components/print/PrintDocumentFooter';
 import { getBusinessProfile } from '@/lib/business-profile';
 import { downloadStandardExcel } from '@/lib/excel-client';
+import { formatStaffName } from '@/lib/staff-name';
 import {
   addDaysIso,
   generateDocNumber,
@@ -826,7 +827,7 @@ export function ProcurementManager({
       }
       setFeedback({
         type: 'success',
-        text: `Distribusi ${dist.dist_number} telah diverifikasi oleh ${userEmail}.`,
+        text: `Distribusi ${dist.dist_number} telah diverifikasi oleh ${formatStaffName(userEmail, 'Petugas')}.`,
       });
     } finally {
       setSaving(false);
@@ -951,7 +952,7 @@ export function ProcurementManager({
               harga: Number(it.unit_price || 0),
               nominal: sent * Number(it.unit_price || 0),
               status: d.status === 'verified' ? 'TERVERIFIKASI' : 'MENUNGGU VERIFIKASI',
-              verifikator: d.verified_by_email || '-',
+              verifikator: d.verified_by_email ? formatStaffName(d.verified_by_email, 'Petugas') : '-',
             });
           }
         }
@@ -1461,8 +1462,9 @@ export function ProcurementManager({
                           </td>
                           <td className="px-3 py-3">
                             <p className="font-semibold text-slate-900">{pr.requester_unit}</p>
-                            <p className="text-[11px] text-slate-500 capitalize">
-                              Prioritas: {pr.priority} · {pr.created_by_email}
+                            <p className="text-[11px] text-slate-500">
+                              <span className="capitalize">Prioritas: {pr.priority}</span> ·{' '}
+                              {formatStaffName(pr.created_by_email, 'Petugas')}
                             </p>
                           </td>
                           <td className="px-3 py-3 text-slate-700">
@@ -2677,9 +2679,9 @@ export function ProcurementManager({
                             <p className="font-semibold text-slate-900">
                               {dist.from_location} → {dist.to_location}
                             </p>
-                            <p className="text-[11px] text-slate-500 font-mono">
+                            <p className="text-[11px] text-slate-500">
                               {[dist.grn_reference, dist.pr_reference].filter(Boolean).join(' · ') ||
-                                `Pengirim: ${dist.sent_by_email}`}
+                                `Pengirim: ${formatStaffName(dist.sent_by_email, 'Petugas')}`}
                             </p>
                           </td>
                           <td className="px-3 py-3 space-y-0.5 text-slate-700">
@@ -2709,7 +2711,7 @@ export function ProcurementManager({
                                   Terverifikasi
                                 </span>
                                 <p className="mt-0.5 text-[10px] text-slate-500">
-                                  {dist.verified_by_email}
+                                  {formatStaffName(dist.verified_by_email, 'Petugas')}
                                   {dist.verified_at ? ` · ${formatDateTimeWIB(dist.verified_at)}` : ''}
                                 </p>
                               </div>

@@ -2,6 +2,7 @@
 
 import { Printer, X } from 'lucide-react';
 import { formatDateID, formatRupiah } from '@/lib/format';
+import { formatStaffName } from '@/lib/staff-name';
 import { PrintDocumentFooter } from '@/components/print/PrintDocumentFooter';
 import type { Store } from '@/types/database';
 import type {
@@ -316,13 +317,16 @@ export function ProcurementPrintModal({ store, payload, onClose }: ProcurementPr
                     : 'Dibuat Oleh,'}
               </p>
               <p className="border-t border-slate-400 pt-1 font-semibold max-w-[220px] mx-auto">
-                {payload.kind === 'pr'
-                  ? payload.doc.created_by_email
-                  : payload.kind === 'po'
+                {formatStaffName(
+                  payload.kind === 'pr'
                     ? payload.doc.created_by_email
-                    : payload.kind === 'grn'
-                      ? payload.doc.received_by_email
-                      : payload.doc.sent_by_email}
+                    : payload.kind === 'po'
+                      ? payload.doc.created_by_email
+                      : payload.kind === 'grn'
+                        ? payload.doc.received_by_email
+                        : payload.doc.sent_by_email,
+                  'Petugas'
+                )}
               </p>
             </div>
             <div>
@@ -337,9 +341,9 @@ export function ProcurementPrintModal({ store, payload, onClose }: ProcurementPr
               </p>
               <p className="border-t border-slate-400 pt-1 font-semibold max-w-[220px] mx-auto">
                 {payload.kind === 'pr' && payload.doc.approved_by
-                  ? payload.doc.approved_by
+                  ? formatStaffName(payload.doc.approved_by, 'Owner')
                   : payload.kind === 'dist' && payload.doc.verified_by_email
-                    ? payload.doc.verified_by_email
+                    ? formatStaffName(payload.doc.verified_by_email, 'Petugas')
                     : '_______________________'}
               </p>
             </div>

@@ -22,7 +22,7 @@ export default async function FinancePayablesPage({
 }: {
   searchParams: Promise<{ from_grn?: string }>;
 }) {
-  const { store, user, displayName } = await requireStoreRole(['owner']);
+  const { store, displayName } = await requireStoreRole(['owner']);
   const supabase = await createClient();
   const resolvedParams = await searchParams;
   const todayIso = getWibDateString();
@@ -106,7 +106,7 @@ export default async function FinancePayablesPage({
   return (
     <PayablesManager
       store={store}
-      userEmail={user.email || displayName}
+      userEmail={displayName}
       todayIso={todayIso}
       suppliers={supplierList}
       purchaseSources={purchasePullList}

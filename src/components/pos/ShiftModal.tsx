@@ -13,6 +13,7 @@ import {
   Unlock,
 } from 'lucide-react';
 import { formatDateTimeWIB, formatRupiah } from '@/lib/format';
+import { formatStaffName } from '@/lib/staff-name';
 import type {
   CashierShift,
   CashierShiftMovement,
@@ -533,7 +534,7 @@ export function ShiftModal({ storeId, onClose, onShiftChanged }: ShiftModalProps
                       <tr key={s.id}>
                         <td className="px-3 py-2">
                           <p className="font-semibold text-slate-900">
-                            {s.cashier_name || 'Kasir'}{' '}
+                            {formatStaffName(s.cashier_name, 'Kasir')}{' '}
                             <span
                               className={`ml-1 rounded px-1.5 py-0.5 text-[10px] ${
                                 s.status === 'open'

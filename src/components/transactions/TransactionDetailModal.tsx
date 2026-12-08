@@ -14,6 +14,7 @@ import {
   FileText,
 } from 'lucide-react';
 import { formatDateTimeWIB, formatRupiah } from '@/lib/format';
+import { formatStaffName } from '@/lib/staff-name';
 import { PrintDocumentHeader } from '@/components/print/PrintDocumentHeader';
 import { PrintDocumentFooter } from '@/components/print/PrintDocumentFooter';
 import type { PaymentMethod, Store, Transaction, TransactionItem } from '@/types/database';
@@ -40,6 +41,8 @@ export function TransactionDetailModal({
   onRequestVoid,
 }: TransactionDetailModalProps) {
   const [items, setItems] = useState<TransactionItem[]>([]);
+  const [cashierName, setCashierName] = useState<string>('Petugas Kasir');
+  const [voidedByName, setVoidedByName] = useState<string>('Owner / Admin');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
@@ -56,6 +59,8 @@ export function TransactionDetailModal({
         });
         const data = (await res.json().catch(() => ({}))) as {
           items?: TransactionItem[];
+          cashier_name?: string | null;
+          voided_by_name?: string | null;
           error?: string;
         };
         if (!active) return;
@@ -64,6 +69,8 @@ export function TransactionDetailModal({
           return;
         }
         setItems(data.items ?? []);
+        setCashierName(formatStaffName(data.cashier_name, 'Petugas Kasir'));
+        setVoidedByName(formatStaffName(data.voided_by_name, 'Owner / Admin'));
       } catch {
         if (active) setError('Terjadi gangguan jaringan saat memuat detail.');
       } finally {
@@ -91,6 +98,7 @@ export function TransactionDetailModal({
     lines.push('------------------------------');
     lines.push(`No. Struk : ${transaction.receipt_number}`);
     lines.push(`Waktu     : ${formatDateTimeWIB(transaction.created_at)}`);
+    lines.push(`Kasir     : ${cashierName}`);
     lines.push(`Metode    : ${PAYMENT_LABEL[transaction.payment_method]}`);
     lines.push(`Status    : ${transaction.status === 'voided' ? 'VOID (DIBATALKAN)' : 'SELESAI'}`);
     lines.push('------------------------------');
@@ -116,9 +124,14 @@ export function TransactionDetailModal({
     if (transaction.payment_method === 'cash') {
       lines.push(`Kembalian : ${formatRupiah(transaction.change_amount)}`);
     }
-    if (transaction.status === 'voided' && transaction.void_reason) {
+    if (transaction.status === 'voided') {
       lines.push('------------------------------');
-      lines.push(`Alasan Void: ${transaction.void_reason}`);
+      if (transaction.void_reason) {
+        lines.push(`Alasan Void: ${transaction.void_reason}`);
+      }
+      if (transaction.voided_by) {
+        lines.push(`Di-void oleh: ${voidedByName}`);
+      }
     }
     lines.push('------------------------------');
     lines.push(store.receipt_footer || 'Terima kasih atas kunjungan Anda!');
@@ -215,8 +228,8 @@ export function TransactionDetailModal({
                   </p>
                 )}
                 {transaction.voided_by && (
-                  <p className="text-[11px] text-red-700/80 font-mono">
-                    Petugas ID: {transaction.voided_by.slice(0, 8)}...
+                  <p>
+                    <span className="font-semibold">Di-void oleh:</span> {voidedByName}
                   </p>
                 )}
               </div>
@@ -233,6 +246,12 @@ export function TransactionDetailModal({
               <div className="flex justify-between">
                 <span>Waktu Transaksi</span>
                 <span>{formatDateTimeWIB(transaction.created_at)}</span>
+              </div>
+              <div className="flex justify-between">
+                <span>Kasir / Petugas</span>
+                <span className="font-semibold text-slate-900 truncate max-w-[190px]">
+                  {cashierName}
+                </span>
               </div>
               <div className="flex justify-between">
                 <span>Metode Pembayaran</span>
@@ -414,6 +433,11 @@ export function TransactionDetailModal({
                 {transaction.voided_at && (
                   <p>Waktu Void: {formatDateTimeWIB(transaction.voided_at)}</p>
                 )}
+                {transaction.voided_by && (
+                  <p>
+                    Di-void oleh: <strong>{voidedByName}</strong>
+                  </p>
+                )}
               </div>
             )}
 
@@ -430,6 +454,9 @@ export function TransactionDetailModal({
                       .filter(Boolean)
                       .join(' • ') || 'Pelanggan Umum'}
                   </strong>
+                </p>
+                <p className="text-slate-500">
+                  Kasir / Petugas: <strong className="text-slate-900">{cashierName}</strong>
                 </p>
                 <p className="text-slate-500">
                   Metode Bayar:{' '}
@@ -571,7 +598,7 @@ export function TransactionDetailModal({
               </div>
             )}
 
-            <PrintDocumentFooter store={store} />
+            <PrintDocumentFooter store={store} printedBy={cashierName} />
           </div>
         )}
 

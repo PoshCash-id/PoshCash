@@ -46,7 +46,7 @@ import { VariantPickerModal } from './VariantPickerModal';
 
 interface PosTerminalProps {
   store: Store;
-  cashierEmail: string;
+  cashierName: string;
   initialCategories: Category[];
   initialProducts: Product[];
   initialProductOptions?: ProductOption[];
@@ -82,7 +82,7 @@ function buildLineKey(productId: string, optionIds: string[]): string {
 
 export function PosTerminal({
   store,
-  cashierEmail,
+  cashierName,
   initialCategories,
   initialProducts,
   initialProductOptions = [],
@@ -1354,7 +1354,7 @@ export function PosTerminal({
       {completedReceipt && (
         <ReceiptModal
           store={store}
-          cashierEmail={cashierEmail}
+          cashierName={cashierName}
           receipt={completedReceipt}
           onClose={() => setCompletedReceipt(null)}
         />

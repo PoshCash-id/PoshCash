@@ -1,6 +1,7 @@
 'use client';
 
 import { useMemo, useState, type FormEvent } from 'react';
+import { useRouter } from 'next/navigation';
 import {
   Users,
   UserPlus,
@@ -13,37 +14,63 @@ import {
   Lock,
   Search,
   X,
+  Pencil,
+  Copy,
+  Check,
+  Eye,
+  EyeOff,
+  KeyRound,
 } from 'lucide-react';
 import { CANONICAL_ROLES, ROLE_META } from '@/lib/rbac';
 import { formatNumber } from '@/lib/format';
+import { formatStaffName } from '@/lib/staff-name';
+import { getBusinessProfile, type BusinessType } from '@/lib/business-profile';
 import type { CanonicalStoreRole, TeamMemberItem } from '@/types/database';
 
 interface TeamManagerProps {
   storeId: string;
   storeName: string;
+  businessType?: BusinessType;
   currentUserId: string;
   initialMembers: TeamMemberItem[];
   canCreateDirectAccount: boolean;
   initialError?: string | null;
 }
 
-const ROLE_SCOPE_BULLETS: Record<CanonicalStoreRole, string[]> = {
-  owner: [
-    'Ringkasan bisnis, laporan keuangan & jurnal manual',
-    'Pengaturan toko, tim, dan status langganan/trial',
-    'Akses penuh ke POS, produk, bahan baku & pembelian',
-  ],
-  kasir: [
-    'Fokus transaksi Kasir (POS), Open Bill & shift harian',
-    'Menerima & memproses Order Online masuk',
-    'Melihat riwayat transaksi & cetak ulang struk',
-  ],
-  produksi: [
-    'Mengelola bahan baku, mutasi stok & resep (BOM)',
-    'Memproduksi stok menu jadi & cetak bukti produksi',
-    'Memantau kartu stok jadi tanpa distraksi menu keuangan',
-  ],
-};
+function getRoleScopeBullets(showRecipesAndMaterials: boolean): Record<CanonicalStoreRole, string[]> {
+  return {
+    owner: [
+      'Ringkasan bisnis, laporan keuangan & jurnal manual',
+      'Pengaturan toko, tim, dan status langganan/trial',
+      'Akses penuh ke POS, produk, persediaan & pembelian',
+    ],
+    kasir: [
+      'Fokus transaksi Kasir (POS), Open Bill & shift harian',
+      'Menerima & memproses Order Online masuk',
+      'Melihat riwayat transaksi & cetak ulang struk',
+    ],
+    produksi: showRecipesAndMaterials
+      ? [
+          'Mengelola bahan baku, mutasi stok & resep (BOM)',
+          'Memproduksi stok menu jadi & cetak bukti produksi',
+          'Mengajukan PR, distribusi stok & memantau kartu stok',
+        ]
+      : [
+          'Mengajukan permintaan pembelian (PR) & distribusi stok',
+          'Memverifikasi penerimaan distribusi antar unit/gudang',
+          'Memantau kartu stok barang tanpa menu keuangan',
+        ],
+  };
+}
+
+function generateInitialPassword(): string {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789';
+  let result = '';
+  for (let i = 0; i < 10; i += 1) {
+    result += chars.charAt(Math.floor(Math.random() * chars.length));
+  }
+  return result;
+}
 
 function formatDateWib(iso: string | null): string {
   if (!iso) return 'Belum pernah masuk';
@@ -74,15 +101,25 @@ function getInitials(nameOrEmail: string): string {
 export function TeamManager({
   storeId,
   storeName,
+  businessType,
   currentUserId,
   initialMembers,
   canCreateDirectAccount,
   initialError,
 }: TeamManagerProps) {
-  const [members, setMembers] = useState<TeamMemberItem[]>(initialMembers);
-  const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(
-    initialError ? { type: 'error', text: initialError } : null
+  const router = useRouter();
+  const businessProfile = getBusinessProfile(businessType);
+  const roleScopeBullets = useMemo(
+    () => getRoleScopeBullets(businessProfile.showRecipesAndMaterials),
+    [businessProfile.showRecipesAndMaterials]
   );
+
+  const [members, setMembers] = useState<TeamMemberItem[]>(initialMembers);
+  const [feedback, setFeedback] = useState<{
+    type: 'success' | 'error';
+    text: string;
+    showInviteHelper?: boolean;
+  } | null>(initialError ? { type: 'error', text: initialError } : null);
 
   // Filter daftar tim
   const [roleFilter, setRoleFilter] = useState<'all' | CanonicalStoreRole>('all');
@@ -94,7 +131,21 @@ export function TeamManager({
   const [role, setRole] = useState<CanonicalStoreRole>('kasir');
   const [notes, setNotes] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [copiedInvite, setCopiedInvite] = useState(false);
+  const [createdCredentials, setCreatedCredentials] = useState<{
+    name: string;
+    email: string;
+    roleLabel: string;
+    password: string;
+  } | null>(null);
+  const [copiedCredentials, setCopiedCredentials] = useState(false);
+
+  // Edit profil nama tampil & catatan anggota (memakai PATCH /api/team/[id])
+  const [editingMemberId, setEditingMemberId] = useState<string | null>(null);
+  const [editDisplayName, setEditDisplayName] = useState('');
+  const [editNotes, setEditNotes] = useState('');
 
   // Loading state per member row
   const [updatingId, setUpdatingId] = useState<string | null>(null);
@@ -129,11 +180,74 @@ export function TeamManager({
     });
   }, [members, roleFilter, searchQuery]);
 
+  async function handleCopyInviteGuide() {
+    const origin =
+      typeof window !== 'undefined' && window.location.origin ? window.location.origin : '';
+    const registerUrl = origin ? `${origin}/register` : '/register';
+    const guideText = [
+      `Halo! Silakan buat akun staf untuk *${storeName}* di PoshCash:`,
+      `1. Buka halaman daftar: ${registerUrl}`,
+      `2. Isi *Nama Lengkap*, *Email*, dan *Kata Sandi* pribadi Anda lalu klik Buat Akun.`,
+      `3. Setelah akun jadi, *JANGAN buat toko baru* — cukup kirimkan alamat email yang didaftarkan ke Owner agar ditautkan ke ${storeName}.`,
+    ].join('\n');
+    try {
+      await navigator.clipboard.writeText(guideText);
+      setCopiedInvite(true);
+      setTimeout(() => setCopiedInvite(false), 2500);
+    } catch {
+      setFeedback({ type: 'error', text: 'Gagal menyalin panduan pendaftaran ke clipboard.' });
+    }
+  }
+
+  async function handleCopyCreatedCredentials() {
+    if (!createdCredentials) return;
+    const origin =
+      typeof window !== 'undefined' && window.location.origin ? window.location.origin : '';
+    const loginUrl = origin ? `${origin}/login` : '/login';
+    const text = [
+      `Akun PoshCash untuk *${storeName}* (${createdCredentials.roleLabel}):`,
+      `Nama: ${createdCredentials.name}`,
+      `Login: ${loginUrl}`,
+      `Email: ${createdCredentials.email}`,
+      `Kata Sandi Awal: ${createdCredentials.password}`,
+    ].join('\n');
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedCredentials(true);
+      setTimeout(() => setCopiedCredentials(false), 2500);
+    } catch {
+      setFeedback({ type: 'error', text: 'Gagal menyalin detail akun ke clipboard.' });
+    }
+  }
+
+  function openEditMember(member: TeamMemberItem) {
+    setEditingMemberId(member.id);
+    setEditDisplayName(
+      formatStaffName(member.display_name || member.email, ROLE_META[member.role].label)
+    );
+    setEditNotes(member.notes ?? '');
+  }
+
+  async function handleSaveMemberProfile(member: TeamMemberItem) {
+    const cleanName = editDisplayName.trim();
+    if (!cleanName) {
+      setFeedback({ type: 'error', text: 'Nama tampil anggota tidak boleh kosong.' });
+      return;
+    }
+    await handleUpdateMember(member, {
+      display_name: cleanName,
+      notes: editNotes.trim(),
+    });
+    setEditingMemberId(null);
+  }
+
   async function handleAddMember(e: FormEvent) {
     e.preventDefault();
     setFeedback(null);
+    setCreatedCredentials(null);
 
     const cleanEmail = email.trim().toLowerCase();
+    const submittedPassword = canCreateDirectAccount && password.trim() ? password.trim() : null;
     if (!cleanEmail || !cleanEmail.includes('@')) {
       setFeedback({ type: 'error', text: 'Masukkan alamat email anggota yang valid.' });
       return;
@@ -151,12 +265,13 @@ export function TeamManager({
           role,
           display_name: displayName.trim() || null,
           notes: notes.trim() || null,
-          password: canCreateDirectAccount && password.trim() ? password.trim() : null,
+          password: submittedPassword,
         }),
       });
 
       const json = (await res.json().catch(() => ({}))) as {
         ok?: boolean;
+        code?: string;
         member?: TeamMemberItem;
         createdNewAuthUser?: boolean;
         error?: string;
@@ -166,11 +281,25 @@ export function TeamManager({
         setFeedback({
           type: 'error',
           text: json.error || 'Gagal menambahkan anggota tim.',
+          showInviteHelper: json.code === 'USER_NOT_FOUND',
         });
         return;
       }
 
+      const memberLabel = formatStaffName(
+        json.member.display_name || json.member.email,
+        ROLE_META[json.member.role].label
+      );
+
       setMembers((prev) => [...prev, json.member!]);
+      if (json.createdNewAuthUser && submittedPassword) {
+        setCreatedCredentials({
+          name: memberLabel,
+          email: json.member.email,
+          roleLabel: ROLE_META[json.member.role].label,
+          password: submittedPassword,
+        });
+      }
       setEmail('');
       setDisplayName('');
       setNotes('');
@@ -180,8 +309,8 @@ export function TeamManager({
       setFeedback({
         type: 'success',
         text: json.createdNewAuthUser
-          ? `Akun baru "${json.member.email}" berhasil dibuat & ditautkan sebagai ${ROLE_META[json.member.role].label}.`
-          : `Akun "${json.member.email}" berhasil ditautkan ke ${storeName} sebagai ${ROLE_META[json.member.role].label}.`,
+          ? `Akun baru "${memberLabel}" berhasil dibuat & ditautkan sebagai ${ROLE_META[json.member.role].label}.`
+          : `Akun "${memberLabel}" berhasil ditautkan ke ${storeName} sebagai ${ROLE_META[json.member.role].label}.`,
       });
     } catch {
       setFeedback({
@@ -195,13 +324,22 @@ export function TeamManager({
 
   async function handleUpdateMember(
     member: TeamMemberItem,
-    patch: { role?: CanonicalStoreRole; is_active?: boolean }
+    patch: {
+      role?: CanonicalStoreRole;
+      is_active?: boolean;
+      display_name?: string;
+      notes?: string;
+    }
   ) {
     setFeedback(null);
+    const currentLabel = formatStaffName(
+      member.display_name || member.email,
+      ROLE_META[member.role].label
+    );
 
     if (patch.is_active === false) {
       const confirmed = window.confirm(
-        `Nonaktifkan akses akun "${member.display_name || member.email}"? Akun ini tidak akan bisa mengakses data toko sampai diaktifkan kembali.`
+        `Nonaktifkan akses akun "${currentLabel}"? Akun ini tidak akan bisa mengakses data toko sampai diaktifkan kembali.`
       );
       if (!confirmed) return;
     }
@@ -236,17 +374,30 @@ export function TeamManager({
         prev.map((m) => (m.id === json.member!.id ? json.member! : m))
       );
 
-      if (patch.role) {
+      const updatedLabel = formatStaffName(
+        json.member.display_name || json.member.email,
+        ROLE_META[json.member.role].label
+      );
+
+      if (patch.display_name !== undefined || patch.notes !== undefined) {
         setFeedback({
           type: 'success',
-          text: `Peran "${json.member.display_name || json.member.email}" diubah menjadi ${ROLE_META[json.member.role].label}.`,
+          text: `Nama tampil & profil "${updatedLabel}" berhasil diperbarui.`,
+        });
+        if (member.user_id === currentUserId) {
+          router.refresh();
+        }
+      } else if (patch.role) {
+        setFeedback({
+          type: 'success',
+          text: `Peran "${updatedLabel}" diubah menjadi ${ROLE_META[json.member.role].label}.`,
         });
       } else if (patch.is_active !== undefined) {
         setFeedback({
           type: 'success',
           text: patch.is_active
-            ? `Akses "${json.member.display_name || json.member.email}" telah diaktifkan kembali.`
-            : `Akses "${json.member.display_name || json.member.email}" telah dinonaktifkan.`,
+            ? `Akses "${updatedLabel}" telah diaktifkan kembali.`
+            : `Akses "${updatedLabel}" telah dinonaktifkan.`,
         });
       }
     } catch {
@@ -280,27 +431,82 @@ export function TeamManager({
       {feedback && (
         <div
           role={feedback.type === 'error' ? 'alert' : 'status'}
-          className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-sm animate-posh-in ${
+          className={`flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border px-4 py-3 text-sm animate-posh-in ${
             feedback.type === 'success'
               ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
               : 'border-red-200 bg-red-50 text-red-700'
           }`}
         >
-          <div className="flex items-center gap-2">
+          <div className="flex items-start gap-2">
             {feedback.type === 'success' ? (
-              <CheckCircle2 className="h-4 w-4 shrink-0" />
+              <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5" />
             ) : (
-              <AlertCircle className="h-4 w-4 shrink-0" />
+              <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
             )}
             <span>{feedback.text}</span>
           </div>
-          <button
-            type="button"
-            onClick={() => setFeedback(null)}
-            className="text-xs font-semibold underline shrink-0"
-          >
-            Tutup
-          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            {feedback.showInviteHelper && (
+              <button
+                type="button"
+                onClick={handleCopyInviteGuide}
+                className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-white px-2.5 py-1 text-xs font-semibold text-red-700 hover:bg-red-50"
+              >
+                {copiedInvite ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Copy className="h-3.5 w-3.5" />}
+                {copiedInvite ? 'Panduan Tersalin' : 'Salin Panduan Daftar'}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setFeedback(null)}
+              className="text-xs font-semibold underline shrink-0"
+            >
+              Tutup
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Ringkasan Kredensial Akun Baru (jika mode buat akun langsung aktif) */}
+      {createdCredentials && (
+        <div className="rounded-2xl border border-emerald-200 bg-emerald-50/75 p-4 text-xs text-emerald-950 space-y-2.5 animate-posh-in">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 font-bold text-emerald-900">
+              <KeyRound className="h-4 w-4 text-emerald-700" />
+              <span>Kredensial Akun Baru Siap Dibagikan ({createdCredentials.roleLabel})</span>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={handleCopyCreatedCredentials}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-emerald-700"
+              >
+                {copiedCredentials ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                {copiedCredentials ? 'Tersalin!' : 'Salin Detail Login'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setCreatedCredentials(null)}
+                className="text-[11px] font-semibold text-emerald-800 underline"
+              >
+                Tutup
+              </button>
+            </div>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 rounded-xl bg-white/90 border border-emerald-200/70 p-3">
+            <div>
+              <p className="text-[10px] text-slate-500">Nama Petugas</p>
+              <p className="font-semibold text-slate-900">{createdCredentials.name}</p>
+            </div>
+            <div>
+              <p className="text-[10px] text-slate-500">Email Login</p>
+              <p className="font-mono text-slate-900">{createdCredentials.email}</p>
+            </div>
+            <div>
+              <p className="text-[10px] text-slate-500">Kata Sandi Awal</p>
+              <p className="font-mono font-bold text-slate-900">{createdCredentials.password}</p>
+            </div>
+          </div>
         </div>
       )}
 
@@ -333,7 +539,7 @@ export function TeamManager({
                 </span>
               </div>
               <ul className="space-y-1 text-xs text-slate-600 leading-relaxed">
-                {ROLE_SCOPE_BULLETS[r].map((point) => (
+                {roleScopeBullets[r].map((point) => (
                   <li key={point} className="flex items-start gap-1.5">
                     <span className="mt-1.5 h-1 w-1 rounded-full bg-slate-400 shrink-0" />
                     <span>{point}</span>
@@ -362,14 +568,34 @@ export function TeamManager({
 
         <form onSubmit={handleAddMember} className="p-5 space-y-4">
           {!canCreateDirectAccount && (
-            <div className="flex items-start gap-2.5 rounded-xl border border-slate-200 bg-slate-50/80 px-3.5 py-3 text-xs text-slate-700">
-              <Info className="h-4 w-4 shrink-0 mt-0.5 text-emerald-600" />
-              <p className="leading-relaxed">
-                <strong>Cara menautkan anggota baru:</strong> minta anggota mendaftar sekali di
-                halaman <strong>Daftar (/register)</strong> memakai email &amp; kata sandi
-                pribadinya (tidak perlu membuat toko baru), lalu masukkan emailnya di form ini dan
-                pilih perannya.
-              </p>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/80 px-3.5 py-3 text-xs text-slate-700">
+              <div className="flex items-start gap-2.5">
+                <Info className="h-4 w-4 shrink-0 mt-0.5 text-emerald-600" />
+                <p className="leading-relaxed">
+                  <strong>Alur 2 langkah menautkan Kasir / Produksi:</strong> (1) Minta staf
+                  mendaftar akun di <strong>/register</strong> memakai nama lengkap, email, &amp;
+                  kata sandi pribadi (<strong>jangan buat toko baru</strong>). (2) Masukkan email
+                  tersebut di form ini, pilih perannya, lalu klik{' '}
+                  <strong>Tautkan Anggota ke Toko</strong>.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={handleCopyInviteGuide}
+                className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-emerald-200 bg-white px-3 py-1.5 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-50 shrink-0"
+              >
+                {copiedInvite ? (
+                  <>
+                    <Check className="h-3.5 w-3.5 text-emerald-600" />
+                    Panduan Tersalin
+                  </>
+                ) : (
+                  <>
+                    <Copy className="h-3.5 w-3.5" />
+                    Salin Panduan Daftar Tim
+                  </>
+                )}
+              </button>
             </div>
           )}
 
@@ -449,22 +675,45 @@ export function TeamManager({
           </div>
 
           {canCreateDirectAccount && (
-            <div className="max-w-sm">
-              <label
-                htmlFor="member-password"
-                className="block text-xs font-semibold text-slate-700 mb-1.5"
-              >
-                Kata Sandi Awal (Opsional — untuk buat akun baru langsung)
-              </label>
-              <input
-                id="member-password"
-                type="password"
-                minLength={6}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="Kosongkan jika email sudah terdaftar"
-                className={inputClass}
-              />
+            <div className="max-w-md space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <label
+                  htmlFor="member-password"
+                  className="block text-xs font-semibold text-slate-700"
+                >
+                  Kata Sandi Awal (Opsional — untuk buat akun baru langsung)
+                </label>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPassword(generateInitialPassword());
+                    setShowPassword(true);
+                  }}
+                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 hover:text-emerald-800"
+                >
+                  <KeyRound className="h-3 w-3" />
+                  Acak Sandi
+                </button>
+              </div>
+              <div className="relative">
+                <input
+                  id="member-password"
+                  type={showPassword ? 'text' : 'password'}
+                  minLength={6}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="Kosongkan jika email sudah terdaftar"
+                  className={`${inputClass} pr-10`}
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+                  aria-label="Tampilkan atau sembunyikan kata sandi"
+                >
+                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </button>
+              </div>
             </div>
           )}
 
@@ -581,6 +830,11 @@ export function TeamManager({
                     const isLastActiveOwner =
                       member.role === 'owner' && member.is_active && activeCounts.owner <= 1;
                     const busy = updatingId === member.id;
+                    const isEditing = editingMemberId === member.id;
+                    const cleanMemberName = formatStaffName(
+                      member.display_name || member.email,
+                      ROLE_META[member.role].label
+                    );
 
                     return (
                       <tr
@@ -590,30 +844,74 @@ export function TeamManager({
                         }
                       >
                         <td className="px-5 py-3.5">
-                          <div className="flex items-center gap-3">
+                          <div className="flex items-start gap-3">
                             <span
                               className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border text-xs font-bold ${
                                 ROLE_META[member.role].badgeClass
                               }`}
                             >
-                              {getInitials(member.display_name || member.email)}
+                              {getInitials(cleanMemberName)}
                             </span>
-                            <div className="min-w-0">
-                              <div className="flex items-center gap-2">
-                                <p className="font-semibold text-slate-900 truncate">
-                                  {member.display_name || member.email}
-                                </p>
-                                {isSelf && (
-                                  <span className="rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
-                                    Anda
-                                  </span>
-                                )}
-                              </div>
-                              <p className="text-xs text-slate-500 truncate">{member.email}</p>
-                              {member.notes && (
-                                <p className="text-[11px] text-slate-400 mt-0.5 truncate">
-                                  {member.notes}
-                                </p>
+                            <div className="min-w-0 flex-1">
+                              {isEditing ? (
+                                <div className="space-y-2 max-w-xs">
+                                  <input
+                                    type="text"
+                                    value={editDisplayName}
+                                    onChange={(e) => setEditDisplayName(e.target.value)}
+                                    placeholder="Nama tampil petugas"
+                                    className="w-full rounded-lg border border-emerald-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-900 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/15"
+                                  />
+                                  <input
+                                    type="text"
+                                    value={editNotes}
+                                    onChange={(e) => setEditNotes(e.target.value)}
+                                    placeholder="Catatan shift / bagian (opsional)"
+                                    className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs text-slate-700 focus:border-emerald-500 focus:outline-none"
+                                  />
+                                  <div className="flex items-center gap-1.5">
+                                    <button
+                                      type="button"
+                                      disabled={busy}
+                                      onClick={() => handleSaveMemberProfile(member)}
+                                      className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+                                    >
+                                      {busy ? (
+                                        <Loader2 className="h-3 w-3 animate-spin" />
+                                      ) : (
+                                        <Check className="h-3 w-3" />
+                                      )}
+                                      Simpan
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={busy}
+                                      onClick={() => setEditingMemberId(null)}
+                                      className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-50"
+                                    >
+                                      Batal
+                                    </button>
+                                  </div>
+                                </div>
+                              ) : (
+                                <>
+                                  <div className="flex items-center gap-2">
+                                    <p className="font-semibold text-slate-900 truncate">
+                                      {cleanMemberName}
+                                    </p>
+                                    {isSelf && (
+                                      <span className="rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
+                                        Anda
+                                      </span>
+                                    )}
+                                  </div>
+                                  <p className="text-xs text-slate-500 truncate">{member.email}</p>
+                                  {member.notes && (
+                                    <p className="text-[11px] text-slate-400 mt-0.5 truncate">
+                                      {member.notes}
+                                    </p>
+                                  )}
+                                </>
                               )}
                             </div>
                           </div>
@@ -665,28 +963,42 @@ export function TeamManager({
                         </td>
 
                         <td className="px-5 py-3.5 text-right whitespace-nowrap">
-                          {isLastActiveOwner ? (
-                            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-400">
-                              <Lock className="h-3 w-3" />
-                              Owner terakhir
-                            </span>
-                          ) : (
-                            <button
-                              type="button"
-                              disabled={busy}
-                              onClick={() =>
-                                handleUpdateMember(member, { is_active: !member.is_active })
-                              }
-                              className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors disabled:opacity-50 ${
-                                member.is_active
-                                  ? 'border-red-200 bg-white text-red-600 hover:bg-red-50'
-                                  : 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
-                              }`}
-                            >
-                              {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                              {member.is_active ? 'Nonaktifkan' : 'Aktifkan Kembali'}
-                            </button>
-                          )}
+                          <div className="inline-flex items-center justify-end gap-1.5">
+                            {!isEditing && (
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() => openEditMember(member)}
+                                title="Ubah nama tampil & catatan petugas"
+                                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                              >
+                                <Pencil className="h-3 w-3" />
+                                Nama
+                              </button>
+                            )}
+                            {isLastActiveOwner ? (
+                              <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-400 pl-1">
+                                <Lock className="h-3 w-3" />
+                                Owner terakhir
+                              </span>
+                            ) : (
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() =>
+                                  handleUpdateMember(member, { is_active: !member.is_active })
+                                }
+                                className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors disabled:opacity-50 ${
+                                  member.is_active
+                                    ? 'border-red-200 bg-white text-red-600 hover:bg-red-50'
+                                    : 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+                                }`}
+                              >
+                                {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                                {member.is_active ? 'Nonaktifkan' : 'Aktifkan Kembali'}
+                              </button>
+                            )}
+                          </div>
                         </td>
                       </tr>
                     );
@@ -702,6 +1014,11 @@ export function TeamManager({
                 const isLastActiveOwner =
                   member.role === 'owner' && member.is_active && activeCounts.owner <= 1;
                 const busy = updatingId === member.id;
+                const isEditing = editingMemberId === member.id;
+                const cleanMemberName = formatStaffName(
+                  member.display_name || member.email,
+                  ROLE_META[member.role].label
+                );
 
                 return (
                   <div
@@ -709,28 +1026,67 @@ export function TeamManager({
                     className={`p-4 space-y-3 ${member.is_active ? '' : 'bg-slate-50/70 opacity-80'}`}
                   >
                     <div className="flex items-start justify-between gap-2">
-                      <div className="flex items-start gap-2.5 min-w-0">
+                      <div className="flex items-start gap-2.5 min-w-0 flex-1">
                         <span
                           className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border text-xs font-bold ${
                             ROLE_META[member.role].badgeClass
                           }`}
                         >
-                          {getInitials(member.display_name || member.email)}
+                          {getInitials(cleanMemberName)}
                         </span>
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-1.5">
-                            <p className="font-bold text-slate-900 truncate">
-                              {member.display_name || member.email}
-                            </p>
-                            {isSelf && (
-                              <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 shrink-0">
-                                Anda
-                              </span>
-                            )}
-                          </div>
-                          <p className="text-xs text-slate-500 truncate">{member.email}</p>
-                          {member.notes && (
-                            <p className="text-[11px] text-slate-400 mt-0.5">{member.notes}</p>
+                        <div className="min-w-0 flex-1">
+                          {isEditing ? (
+                            <div className="space-y-2">
+                              <input
+                                type="text"
+                                value={editDisplayName}
+                                onChange={(e) => setEditDisplayName(e.target.value)}
+                                placeholder="Nama tampil petugas"
+                                className="w-full rounded-lg border border-emerald-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-900 focus:border-emerald-500 focus:outline-none"
+                              />
+                              <input
+                                type="text"
+                                value={editNotes}
+                                onChange={(e) => setEditNotes(e.target.value)}
+                                placeholder="Catatan shift / bagian (opsional)"
+                                className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-700 focus:border-emerald-500 focus:outline-none"
+                              />
+                              <div className="flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  disabled={busy}
+                                  onClick={() => handleSaveMemberProfile(member)}
+                                  className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+                                >
+                                  Simpan
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={busy}
+                                  onClick={() => setEditingMemberId(null)}
+                                  className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-600"
+                                >
+                                  Batal
+                                </button>
+                              </div>
+                            </div>
+                          ) : (
+                            <>
+                              <div className="flex items-center gap-1.5">
+                                <p className="font-bold text-slate-900 truncate">
+                                  {cleanMemberName}
+                                </p>
+                                {isSelf && (
+                                  <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 shrink-0">
+                                    Anda
+                                  </span>
+                                )}
+                              </div>
+                              <p className="text-xs text-slate-500 truncate">{member.email}</p>
+                              {member.notes && (
+                                <p className="text-[11px] text-slate-400 mt-0.5">{member.notes}</p>
+                              )}
+                            </>
                           )}
                         </div>
                       </div>
@@ -745,7 +1101,7 @@ export function TeamManager({
                       )}
                     </div>
 
-                    <div className="flex items-center justify-between gap-2 pt-1">
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                       <select
                         value={member.role}
                         disabled={busy || isLastActiveOwner}
@@ -763,28 +1119,41 @@ export function TeamManager({
                         ))}
                       </select>
 
-                      {isLastActiveOwner ? (
-                        <span className="inline-flex items-center gap-1 text-[11px] text-slate-400">
-                          <Lock className="h-3 w-3" />
-                          Owner terakhir
-                        </span>
-                      ) : (
-                        <button
-                          type="button"
-                          disabled={busy}
-                          onClick={() =>
-                            handleUpdateMember(member, { is_active: !member.is_active })
-                          }
-                          className={`inline-flex items-center gap-1 rounded-lg border px-3 py-1.5 text-xs font-semibold ${
-                            member.is_active
-                              ? 'border-red-200 text-red-600 hover:bg-red-50'
-                              : 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
-                          }`}
-                        >
-                          {busy && <Loader2 className="h-3 w-3 animate-spin" />}
-                          {member.is_active ? 'Nonaktifkan' : 'Aktifkan'}
-                        </button>
-                      )}
+                      <div className="flex items-center gap-1.5">
+                        {!isEditing && (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => openEditMember(member)}
+                            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                          >
+                            <Pencil className="h-3 w-3" />
+                            Nama
+                          </button>
+                        )}
+                        {isLastActiveOwner ? (
+                          <span className="inline-flex items-center gap-1 text-[11px] text-slate-400">
+                            <Lock className="h-3 w-3" />
+                            Owner terakhir
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() =>
+                              handleUpdateMember(member, { is_active: !member.is_active })
+                            }
+                            className={`inline-flex items-center gap-1 rounded-lg border px-3 py-1.5 text-xs font-semibold ${
+                              member.is_active
+                                ? 'border-red-200 text-red-600 hover:bg-red-50'
+                                : 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+                            }`}
+                          >
+                            {busy && <Loader2 className="h-3 w-3 animate-spin" />}
+                            {member.is_active ? 'Nonaktifkan' : 'Aktifkan'}
+                          </button>
+                        )}
+                      </div>
                     </div>
                   </div>
                 );

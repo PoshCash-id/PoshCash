@@ -22,6 +22,7 @@ import {
   SlidersHorizontal,
 } from 'lucide-react';
 import { formatDateID, formatNumber, formatRupiah } from '@/lib/format';
+import { formatStaffName } from '@/lib/staff-name';
 import {
   COMMERCIAL_PLANS,
   buildWhatsAppActivationUrl,
@@ -41,6 +42,7 @@ import { BusinessCustomizationModal } from './BusinessCustomizationModal';
 interface StoreSettingsManagerProps {
   initialStore: Store;
   ownerEmail: string;
+  ownerDisplayName: string;
   access: StoreAccessInfo;
   billingSummary: StoreBillingSummary;
 }
@@ -50,9 +52,11 @@ type PreviewMode = 'receipt' | 'document';
 export function StoreSettingsManager({
   initialStore,
   ownerEmail,
+  ownerDisplayName,
   access,
   billingSummary,
 }: StoreSettingsManagerProps) {
+  const safeOwnerName = formatStaffName(ownerDisplayName || ownerEmail, 'Owner');
   const router = useRouter();
 
   const [savedStore, setSavedStore] = useState<Store>(initialStore);
@@ -941,7 +945,9 @@ export function StoreSettingsManager({
                     </div>
                     <div className="flex justify-between">
                       <span>Kasir</span>
-                      <span className="truncate max-w-[150px]">{ownerEmail}</span>
+                      <span className="font-semibold text-slate-800 truncate max-w-[150px]">
+                        {safeOwnerName}
+                      </span>
                     </div>
                   </div>
 
@@ -1016,7 +1022,7 @@ export function StoreSettingsManager({
                     <div className="flex justify-between tabular-nums">
                       <span>Penanggung Jawab</span>
                       <span className="font-medium text-slate-800 truncate max-w-[160px]">
-                        {ownerEmail}
+                        {safeOwnerName}
                       </span>
                     </div>
                   </div>

@@ -6,6 +6,7 @@ import {
   normalizeBusinessType,
   type BusinessType,
 } from '@/lib/business-profile';
+import { formatStaffName } from '@/lib/staff-name';
 
 interface CreateStoreBody {
   name?: string;
@@ -139,12 +140,31 @@ export async function POST(request: Request) {
     let businessTypeStorageMode: 'supabase' | 'cookie_fallback' = 'supabase';
 
     if (createdStoreId) {
-      const { data: updatedStore, error: btErr } = await supabase
-        .from('stores')
-        .update({ business_type: selectedBusinessType })
-        .eq('id', createdStoreId)
-        .select('*')
-        .single();
+      const metadataName =
+        typeof user.user_metadata?.full_name === 'string'
+          ? user.user_metadata.full_name
+          : typeof user.user_metadata?.name === 'string'
+            ? user.user_metadata.name
+            : null;
+      const ownerDisplayName = formatStaffName(metadataName || user.email, 'Owner');
+
+      const [{ data: updatedStore, error: btErr }] = await Promise.all([
+        supabase
+          .from('stores')
+          .update({ business_type: selectedBusinessType })
+          .eq('id', createdStoreId)
+          .select('*')
+          .single(),
+        // Aditif & non-blocking: simpan display_name & email owner ke store_members
+        supabase
+          .from('store_members')
+          .update({
+            display_name: ownerDisplayName,
+            email: user.email ?? null,
+          })
+          .eq('store_id', createdStoreId)
+          .eq('user_id', user.id),
+      ]);
 
       if (!btErr && updatedStore) {
         finalStore = {

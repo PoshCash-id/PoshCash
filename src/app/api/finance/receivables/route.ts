@@ -111,7 +111,7 @@ export async function POST(request: Request) {
           remaining_amount: inv.total_amount,
           status: inv.status === 'draft' ? 'draft' : 'open',
           created_by: auth.userId,
-          created_by_email: auth.userEmail || inv.created_by_email || '',
+          created_by_email: auth.displayName || inv.created_by_email || 'Owner',
         })
         .select('*')
         .single();
@@ -263,7 +263,7 @@ export async function POST(request: Request) {
           allocations,
           status: 'posted',
           created_by: auth.userId,
-          created_by_email: auth.userEmail || pay.created_by_email || '',
+          created_by_email: auth.displayName || pay.created_by_email || 'Owner',
         })
         .select('*')
         .single();

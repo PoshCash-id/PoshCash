@@ -158,7 +158,7 @@ export async function POST(request: Request) {
           estimated_total: pr.estimated_total,
           status: pr.status,
           created_by: auth.userId,
-          created_by_email: auth.userEmail || pr.created_by_email || '',
+          created_by_email: auth.displayName || pr.created_by_email || 'Petugas',
         })
         .select('*')
         .single();
@@ -174,7 +174,7 @@ export async function POST(request: Request) {
       const nextStatus = body.status as ProcurementRequest['status'];
       const patch: Partial<ProcurementRequest> = { status: nextStatus };
       if (nextStatus === 'approved') {
-        patch.approved_by = auth.userEmail || 'Owner';
+        patch.approved_by = auth.displayName || 'Owner';
         patch.approved_at = new Date().toISOString();
       }
       const { error } = await supabase
@@ -212,7 +212,7 @@ export async function POST(request: Request) {
           total_amount: po.total_amount,
           status: po.status,
           created_by: auth.userId,
-          created_by_email: auth.userEmail || po.created_by_email || '',
+          created_by_email: auth.displayName || po.created_by_email || 'Petugas',
         })
         .select('*')
         .single();
@@ -254,7 +254,7 @@ export async function POST(request: Request) {
           total_amount: grn.total_amount,
           status: 'received',
           received_by: auth.userId,
-          received_by_email: auth.userEmail || grn.received_by_email || '',
+          received_by_email: auth.displayName || grn.received_by_email || 'Petugas',
         })
         .select('*')
         .single();
@@ -529,7 +529,7 @@ export async function POST(request: Request) {
           total_amount: dist.total_amount,
           status: dist.status,
           sent_by: auth.userId,
-          sent_by_email: auth.userEmail || dist.sent_by_email || '',
+          sent_by_email: auth.displayName || dist.sent_by_email || 'Petugas',
         })
         .select('*')
         .single();
@@ -572,7 +572,7 @@ export async function POST(request: Request) {
         .from('stock_distributions')
         .update({
           status: 'verified',
-          verified_by_email: auth.userEmail || 'Petugas',
+          verified_by_email: auth.displayName || 'Petugas',
           verified_at: new Date().toISOString(),
         })
         .eq('id', body.dist_id)

@@ -18,7 +18,7 @@ function getWibDateString(): string {
 }
 
 export default async function FinanceReceivablesPage() {
-  const { store, user, displayName } = await requireStoreRole(['owner']);
+  const { store, displayName } = await requireStoreRole(['owner']);
   const supabase = await createClient();
   const todayIso = getWibDateString();
 
@@ -68,7 +68,7 @@ export default async function FinanceReceivablesPage() {
   return (
     <ReceivablesManager
       store={store}
-      userEmail={user.email || displayName}
+      userEmail={displayName}
       todayIso={todayIso}
       cashBankAccounts={cashBankAccounts}
       recentPosOrders={(recentTx ?? []) as PosQuickOrder[]}

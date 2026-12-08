@@ -22,11 +22,13 @@ import {
   buildWhatsAppActivationUrl,
   type StoreAccessInfo,
 } from '@/lib/subscription';
+import { formatStaffName } from '@/lib/staff-name';
 import type { CanonicalStoreRole, Store } from '@/types/database';
 
 interface SubscriptionLockedScreenProps {
   store: Store;
   userEmail: string;
+  displayName?: string;
   role: CanonicalStoreRole;
   access: StoreAccessInfo;
 }
@@ -34,6 +36,7 @@ interface SubscriptionLockedScreenProps {
 export function SubscriptionLockedScreen({
   store,
   userEmail,
+  displayName,
   role,
   access,
 }: SubscriptionLockedScreenProps) {
@@ -189,10 +192,12 @@ export function SubscriptionLockedScreen({
                 <CalendarClock className="h-4 w-4 text-amber-600 shrink-0" />
                 <div className="min-w-0">
                   <p className="text-[11px] text-slate-500">
-                    Akun ({badge.label}) &bull; Berakhir
+                    {formatStaffName(displayName || userEmail, badge.label)} ({badge.label}) &bull; Berakhir
                   </p>
-                  <p className="font-semibold text-slate-900 truncate tabular-nums" title={userEmail}>
-                    {access.expiresAt ? formatDateTimeWIB(access.expiresAt) : userEmail}
+                  <p className="font-semibold text-slate-900 truncate tabular-nums">
+                    {access.expiresAt
+                      ? formatDateTimeWIB(access.expiresAt)
+                      : formatStaffName(displayName || userEmail, badge.label)}
                   </p>
                 </div>
               </div>

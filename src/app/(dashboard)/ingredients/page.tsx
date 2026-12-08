@@ -3,7 +3,7 @@ import { createClient } from '@/lib/supabase/server';
 import { IngredientsManager } from '@/components/ingredients/IngredientsManager';
 
 export default async function IngredientsPage() {
-  const { store, role, displayName, user } = await requireStoreRole(['owner', 'produksi']);
+  const { store, role, displayName } = await requireStoreRole(['owner', 'produksi']);
   const supabase = await createClient();
 
   // Sengaja TIDAK mengambil selling_price dari tabel products agar harga jual & margin tidak tampil di modul Bahan Baku & Resep
@@ -45,7 +45,7 @@ export default async function IngredientsPage() {
   return (
     <IngredientsManager
       store={store}
-      actorName={displayName || user.email}
+      actorName={displayName}
       role={role}
       initialIngredients={ingredients ?? []}
       initialProducts={products ?? []}

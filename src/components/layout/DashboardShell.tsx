@@ -32,9 +32,11 @@ import {
   Crown,
   ClipboardCheck,
   SlidersHorizontal,
+  UserRound,
 } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { normalizeRole, ROLE_META } from '@/lib/rbac';
+import { formatStaffName } from '@/lib/staff-name';
 import { FINANCE_SUBMENU } from '@/components/finance/FinanceSubNav';
 import { OnlineOrderNotifier } from '@/components/online-orders/OnlineOrderNotifier';
 import { SubscriptionBanner } from '@/components/subscription/SubscriptionBanner';
@@ -55,6 +57,7 @@ interface DashboardShellProps {
   storeId: string;
   storeName: string;
   userEmail: string;
+  displayName: string;
   role: StoreRole;
   businessType?: BusinessType;
   access: StoreAccessInfo;
@@ -208,6 +211,7 @@ function DashboardShellContent({
   storeId,
   storeName,
   userEmail,
+  displayName,
   role,
   businessType,
   access,
@@ -528,9 +532,13 @@ function DashboardShellContent({
             <ChevronRight className="h-3.5 w-3.5 text-slate-400 shrink-0" />
           </button>
 
-          <div className="flex items-center justify-between gap-2 px-1">
-            <p className="truncate text-[11px] text-slate-500" title={userEmail}>
-              {userEmail}
+          <div className="flex items-center gap-2 px-1">
+            <UserRound className="h-3.5 w-3.5 text-slate-400 shrink-0" />
+            <p
+              className="truncate text-xs font-semibold text-slate-700"
+              title={formatStaffName(displayName || userEmail, badge.label)}
+            >
+              {formatStaffName(displayName || userEmail, badge.label)}
             </p>
           </div>
 
@@ -597,7 +605,9 @@ function DashboardShellContent({
             <div className="flex items-start justify-between gap-2 px-4 py-4 border-b border-slate-100">
               <div className="min-w-0">
                 <p className="truncate text-sm font-bold text-slate-900">{storeName}</p>
-                <p className="truncate text-xs text-slate-500 mt-0.5">{userEmail}</p>
+                <p className="truncate text-xs font-medium text-slate-600 mt-0.5">
+                  {formatStaffName(displayName || userEmail, badge.label)}
+                </p>
                 <span
                   className={`mt-1.5 inline-flex items-center rounded-md border px-2 py-0.5 text-[10px] font-semibold ${badge.badgeClass}`}
                 >

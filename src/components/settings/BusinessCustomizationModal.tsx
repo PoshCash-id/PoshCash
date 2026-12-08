@@ -24,6 +24,7 @@ import {
 } from '@/lib/business-profile';
 import { readStoreCollection, writeStoreCollection } from '@/lib/enterprise-storage';
 import { formatDateTimeWIB } from '@/lib/format';
+import { formatStaffName } from '@/lib/staff-name';
 import type { BusinessCustomizationRequest } from '@/types/enterprise';
 
 interface BusinessCustomizationModalProps {
@@ -459,7 +460,9 @@ export function BusinessCustomizationModal({
                     {item.notes && <p className="text-slate-600 leading-relaxed">{item.notes}</p>}
                     <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-100">
                       <span className="text-[11px] text-slate-400 truncate">
-                        {item.contact_phone ? `PIC: ${item.contact_phone}` : item.created_by_email}
+                        {item.contact_phone
+                          ? `PIC: ${item.contact_phone}`
+                          : `Diajukan: ${formatStaffName(item.created_by_email, 'Owner')}`}
                       </span>
                       <a
                         href={resendWaUrl}

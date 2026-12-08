@@ -4,7 +4,7 @@ import { OnlineOrdersManager } from '@/components/online-orders/OnlineOrdersMana
 import type { OnlineOrder, Product } from '@/types/database';
 
 export default async function OnlineOrdersPage() {
-  const { store, role, displayName, user } = await requireStoreRole(['owner', 'kasir']);
+  const { store, role, displayName } = await requireStoreRole(['owner', 'kasir']);
   const supabase = await createClient();
 
   const [{ data: orders, error: orderErr }, { data: products, error: prodErr }] =
@@ -33,7 +33,7 @@ export default async function OnlineOrdersPage() {
     <OnlineOrdersManager
       store={store}
       role={role}
-      cashierName={displayName || user.email}
+      cashierName={displayName}
       initialOrders={(orders ?? []) as OnlineOrder[]}
       initialProducts={(products ?? []) as Product[]}
       initialError={initialError}

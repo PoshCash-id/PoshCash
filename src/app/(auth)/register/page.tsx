@@ -11,6 +11,7 @@ import {
   Eye,
   EyeOff,
   ArrowRight,
+  UserRound,
 } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { AuthMinimalBackdrop } from '@/components/auth/AuthMinimalBackdrop';
@@ -27,6 +28,7 @@ function mapRegisterError(message: string): string {
 }
 
 export default function RegisterPage() {
+  const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -56,9 +58,17 @@ export default function RegisterPage() {
     setLoading(true);
     try {
       const supabase = createClient();
+      const cleanName = fullName.trim();
       const { data, error: signUpError } = await supabase.auth.signUp({
         email: email.trim(),
         password,
+        options: cleanName
+          ? {
+              data: {
+                full_name: cleanName,
+              },
+            }
+          : undefined,
       });
 
       if (signUpError) {
@@ -108,6 +118,31 @@ export default function RegisterPage() {
 
       <form onSubmit={handleSubmit} className="space-y-4">
         <div>
+          <label htmlFor="fullName" className="block text-xs font-semibold text-slate-700 mb-1.5">
+            Nama Lengkap / Nama Petugas
+          </label>
+          <div className="relative">
+            <UserRound className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+            <input
+              id="fullName"
+              type="text"
+              autoFocus
+              autoComplete="name"
+              value={fullName}
+              onChange={(e) => {
+                setFullName(e.target.value);
+                if (error) setError(null);
+              }}
+              placeholder="Contoh: Budi Santoso"
+              className="w-full rounded-xl border border-slate-200 bg-slate-50/40 pl-10 pr-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 hover:border-slate-300 focus:bg-white focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/15 transition-colors"
+            />
+          </div>
+          <p className="mt-1 text-[11px] text-slate-500">
+            Nama ini tampil pada struk, laporan, dan identitas petugas di dalam aplikasi.
+          </p>
+        </div>
+
+        <div>
           <label htmlFor="email" className="block text-xs font-semibold text-slate-700 mb-1.5">
             Email Akun
           </label>
@@ -117,7 +152,6 @@ export default function RegisterPage() {
               id="email"
               type="email"
               required
-              autoFocus
               autoComplete="email"
               value={email}
               onChange={(e) => {

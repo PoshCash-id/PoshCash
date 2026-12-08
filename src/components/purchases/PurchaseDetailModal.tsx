@@ -13,6 +13,7 @@ import {
   Printer,
 } from 'lucide-react';
 import { formatDateID, formatNumber, formatRupiah } from '@/lib/format';
+import { formatStaffName } from '@/lib/staff-name';
 import { PrintDocumentHeader } from '@/components/print/PrintDocumentHeader';
 import { PrintDocumentFooter } from '@/components/print/PrintDocumentFooter';
 import type {
@@ -53,6 +54,8 @@ export function PurchaseDetailModal({
   const [supplier, setSupplier] = useState<Supplier | null>(null);
   const [items, setItems] = useState<PurchaseItem[]>([]);
   const [payments, setPayments] = useState<PurchasePayment[]>([]);
+  const [createdByName, setCreatedByName] = useState<string>('Petugas Pembelian');
+  const [voidedByName, setVoidedByName] = useState<string>('Owner');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -82,6 +85,8 @@ export function PurchaseDetailModal({
           supplier?: Supplier | null;
           items?: PurchaseItem[];
           payments?: PurchasePayment[];
+          created_by_name?: string | null;
+          voided_by_name?: string | null;
           error?: string;
         };
         if (!active) return;
@@ -93,6 +98,12 @@ export function PurchaseDetailModal({
         setSupplier(data.supplier ?? null);
         setItems(data.items ?? []);
         setPayments(data.payments ?? []);
+        if (data.created_by_name) {
+          setCreatedByName(formatStaffName(data.created_by_name, 'Petugas Pembelian'));
+        }
+        if (data.voided_by_name) {
+          setVoidedByName(formatStaffName(data.voided_by_name, 'Owner'));
+        }
       } catch {
         if (active) setError('Terjadi gangguan jaringan saat memuat detail.');
       } finally {
@@ -286,6 +297,11 @@ export function PurchaseDetailModal({
                 <span>NOTA PEMBELIAN DI-VOID (DIBATALKAN)</span>
               </div>
               <p>Alasan: {purchase.void_reason || '-'}</p>
+              {purchase.voided_by && (
+                <p>
+                  Di-void oleh: <strong>{voidedByName}</strong>
+                </p>
+              )}
             </div>
           )}
 
@@ -650,7 +666,7 @@ export function PurchaseDetailModal({
           )}
 
           {/* Print Document Footer */}
-          <PrintDocumentFooter store={store} />
+          <PrintDocumentFooter store={store} printedBy={createdByName} />
         </div>
 
         {/* Sticky Footer Bar (Non-Print) */}

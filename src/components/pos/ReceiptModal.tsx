@@ -2,11 +2,12 @@
 
 import { CheckCircle2, Printer, X, PlusCircle } from 'lucide-react';
 import { formatDateTimeWIB, formatRupiah } from '@/lib/format';
+import { formatStaffName } from '@/lib/staff-name';
 import type { CheckoutReceiptResult, PaymentMethod, Store } from '@/types/database';
 
 interface ReceiptModalProps {
   store: Store;
-  cashierEmail: string;
+  cashierName: string;
   receipt: CheckoutReceiptResult;
   onClose: () => void;
 }
@@ -17,7 +18,8 @@ const PAYMENT_LABEL: Record<PaymentMethod, string> = {
   transfer: 'Transfer',
 };
 
-export function ReceiptModal({ store, cashierEmail, receipt, onClose }: ReceiptModalProps) {
+export function ReceiptModal({ store, cashierName, receipt, onClose }: ReceiptModalProps) {
+  const safeCashierName = formatStaffName(cashierName, 'Petugas Kasir');
   const totalCogs = receipt.items.reduce((acc, item) => acc + Number(item.line_cogs || 0), 0);
   const appFeeAmount = Number(receipt.app_fee_amount ?? 0);
   const grossProfit =
@@ -69,7 +71,9 @@ export function ReceiptModal({ store, cashierEmail, receipt, onClose }: ReceiptM
             </div>
             <div className="flex justify-between">
               <span>Kasir</span>
-              <span className="truncate max-w-[180px]">{cashierEmail}</span>
+              <span className="font-semibold text-slate-900 truncate max-w-[180px]">
+                {safeCashierName}
+              </span>
             </div>
             <div className="flex justify-between">
               <span>Pembayaran</span>

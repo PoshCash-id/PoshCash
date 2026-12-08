@@ -2,7 +2,8 @@ import { cache } from 'react';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
-import { getDefaultRouteForRole, normalizeRole } from '@/lib/rbac';
+import { getDefaultRouteForRole, normalizeRole, ROLE_META } from '@/lib/rbac';
+import { formatStaffName } from '@/lib/staff-name';
 import { evaluateStoreAccess, type StoreAccessInfo } from '@/lib/subscription';
 import {
   getBusinessTypeCookieName,
@@ -96,9 +97,16 @@ export const getActiveStoreContext = cache(async (): Promise<ActiveStoreContext>
   };
 
   const canonicalRole = normalizeRole(activeMembership.role);
-  const displayName =
-    activeMembership.display_name?.trim() ||
-    (user.email ? user.email.split('@')[0] : 'Pengguna');
+  const metadataName =
+    typeof user.user_metadata?.full_name === 'string'
+      ? user.user_metadata.full_name
+      : typeof user.user_metadata?.name === 'string'
+        ? user.user_metadata.name
+        : null;
+  const displayName = formatStaffName(
+    activeMembership.display_name?.trim() || metadataName?.trim() || user.email,
+    ROLE_META[canonicalRole].label
+  );
   const access = evaluateStoreAccess(storeWithBusinessType);
 
   return {

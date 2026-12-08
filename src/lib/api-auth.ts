@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
-import { normalizeRole } from '@/lib/rbac';
+import { normalizeRole, ROLE_META } from '@/lib/rbac';
+import { formatStaffName } from '@/lib/staff-name';
 import { evaluateStoreAccess, type StoreAccessInfo } from '@/lib/subscription';
 import type { CanonicalStoreRole } from '@/types/database';
 
@@ -11,6 +12,7 @@ export type ApiAuthResult =
       ok: true;
       userId: string;
       userEmail: string;
+      displayName: string;
       role: CanonicalStoreRole;
       access: StoreAccessInfo;
     }
@@ -105,7 +107,7 @@ export async function requireApiRole(
   ] = await Promise.all([
     supabase
       .from('store_members')
-      .select('role, is_active')
+      .select('role, is_active, display_name')
       .eq('store_id', storeId)
       .eq('user_id', user.id)
       .maybeSingle(),
@@ -179,10 +181,22 @@ export async function requireApiRole(
     };
   }
 
+  const metadataName =
+    typeof user.user_metadata?.full_name === 'string'
+      ? user.user_metadata.full_name
+      : typeof user.user_metadata?.name === 'string'
+        ? user.user_metadata.name
+        : null;
+  const displayName = formatStaffName(
+    membership.display_name?.trim() || metadataName?.trim() || user.email,
+    ROLE_META[canonicalRole].label
+  );
+
   return {
     ok: true,
     userId: user.id,
     userEmail: user.email ?? '',
+    displayName,
     role: canonicalRole,
     access,
   };

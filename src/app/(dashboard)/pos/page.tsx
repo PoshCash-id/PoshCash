@@ -4,7 +4,7 @@ import { PosTerminal } from '@/components/pos/PosTerminal';
 import type { CashierShift, OpenBill, ProductOption } from '@/types/database';
 
 export default async function PosPage() {
-  const { store, user } = await requireStoreRole(['owner', 'kasir']);
+  const { store, user, displayName } = await requireStoreRole(['owner', 'kasir']);
   const supabase = await createClient();
 
   const [
@@ -50,7 +50,7 @@ export default async function PosPage() {
   return (
     <PosTerminal
       store={store}
-      cashierEmail={user.email}
+      cashierName={displayName}
       initialCategories={categories ?? []}
       initialProducts={products ?? []}
       initialProductOptions={(options ?? []) as ProductOption[]}

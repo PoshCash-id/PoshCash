@@ -27,7 +27,7 @@ function getWibDateString(): string {
 }
 
 export default async function ProcurementPage() {
-  const { store, role, user, displayName } = await requireStoreRole(['owner', 'produksi']);
+  const { store, role, displayName } = await requireStoreRole(['owner', 'produksi']);
   const supabase = await createClient();
   const todayIso = getWibDateString();
   const isOwner = role === 'owner';
@@ -137,7 +137,7 @@ export default async function ProcurementPage() {
     <ProcurementManager
       store={store}
       role={role}
-      userEmail={user.email || displayName}
+      userEmail={displayName}
       todayIso={todayIso}
       suppliers={(suppliers ?? []) as Supplier[]}
       catalog={catalog}

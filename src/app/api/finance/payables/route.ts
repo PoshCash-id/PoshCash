@@ -247,7 +247,7 @@ export async function POST(request: Request) {
           remaining_amount: b.total_ap_amount,
           status: 'open',
           created_by: auth.userId,
-          created_by_email: auth.userEmail || b.created_by_email || '',
+          created_by_email: auth.displayName || b.created_by_email || 'Owner',
         })
         .select('*')
         .single();
@@ -452,7 +452,7 @@ export async function POST(request: Request) {
           approval_status: p.approval_status,
           approval_history: p.approval_history ?? [],
           created_by: auth.userId,
-          created_by_email: auth.userEmail || p.created_by_email || '',
+          created_by_email: auth.displayName || p.created_by_email || 'Owner',
         })
         .select('*')
         .single();
@@ -518,7 +518,7 @@ export async function POST(request: Request) {
         ...history,
         {
           step: 'Disetujui & Dibayar ke Supplier',
-          actor: auth.userEmail || 'Owner',
+          actor: auth.displayName || 'Owner',
           status: 'done',
           timestamp: new Date().toISOString(),
           note: 'Otorisasi pembayaran selesai',
@@ -585,7 +585,7 @@ export async function POST(request: Request) {
         ...history,
         {
           step: 'Pembayaran Dibatalkan (Void)',
-          actor: auth.userEmail || 'Owner',
+          actor: auth.displayName || 'Owner',
           status: 'voided',
           timestamp: new Date().toISOString(),
           note: body.reason || 'Dibatalkan oleh pengguna',

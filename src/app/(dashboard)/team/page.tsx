@@ -25,6 +25,7 @@ export default async function TeamPage() {
     <TeamManager
       storeId={store.id}
       storeName={store.name}
+      businessType={store.business_type}
       currentUserId={user.id}
       initialMembers={initialMembers}
       canCreateDirectAccount={canCreateDirectAccount}

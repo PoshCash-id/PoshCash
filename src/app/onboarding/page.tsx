@@ -12,9 +12,13 @@ import {
   ArrowRight,
   Check,
   Briefcase,
+  Users,
+  Copy,
+  RefreshCw,
 } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { getDefaultRouteForRole } from '@/lib/rbac';
+import { formatStaffName } from '@/lib/staff-name';
 import {
   BUSINESS_PROFILES,
   BUSINESS_TYPE_VALUES,
@@ -37,6 +41,10 @@ export default function OnboardingPage() {
   const [phone, setPhone] = useState('');
   const [checkingSession, setCheckingSession] = useState(true);
   const [userEmail, setUserEmail] = useState<string | null>(null);
+  const [userDisplayName, setUserDisplayName] = useState<string | null>(null);
+  const [recheckingAccess, setRecheckingAccess] = useState(false);
+  const [copiedEmail, setCopiedEmail] = useState(false);
+  const [accessNotice, setAccessNotice] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
@@ -61,6 +69,13 @@ export default function OnboardingPage() {
         }
 
         setUserEmail(user.email ?? null);
+        const metaName =
+          typeof user.user_metadata?.full_name === 'string'
+            ? user.user_metadata.full_name
+            : typeof user.user_metadata?.name === 'string'
+              ? user.user_metadata.name
+              : null;
+        setUserDisplayName(formatStaffName(metaName || user.email, 'Pengguna'));
 
         // Jika user ternyata sudah memiliki toko, langsung arahkan sesuai peran / status aktif
         const { data: memberships } = await supabase
@@ -163,6 +178,67 @@ export default function OnboardingPage() {
     }
   }
 
+  async function handleRecheckStoreAccess() {
+    setAccessNotice(null);
+    setRecheckingAccess(true);
+    try {
+      const supabase = createClient();
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+      if (!user) {
+        window.location.assign('/login');
+        return;
+      }
+
+      const { data: memberships } = await supabase
+        .from('store_members')
+        .select('store_id, role, is_active')
+        .eq('user_id', user.id)
+        .order('created_at', { ascending: true });
+
+      if (memberships && memberships.length > 0) {
+        const activeMembership = memberships.find((m) => m.is_active !== false);
+        if (!activeMembership) {
+          window.location.assign('/account-disabled');
+          return;
+        }
+        let storeBusinessType: string | null = null;
+        if (activeMembership.role === 'produksi') {
+          const { data: storeRow } = await supabase
+            .from('stores')
+            .select('business_type')
+            .eq('id', activeMembership.store_id)
+            .maybeSingle();
+          storeBusinessType = storeRow?.business_type ?? null;
+        }
+        window.location.assign(
+          getDefaultRouteForRole(activeMembership.role, storeBusinessType)
+        );
+        return;
+      }
+
+      setAccessNotice(
+        'Akun Anda belum ditautkan ke toko mana pun. Minta Owner menautkan email Anda di menu Tim & Peran, lalu klik Cek Ulang lagi.'
+      );
+    } catch {
+      setAccessNotice('Gagal memeriksa status keanggotaan toko. Silakan coba lagi.');
+    } finally {
+      setRecheckingAccess(false);
+    }
+  }
+
+  async function handleCopyEmail() {
+    if (!userEmail) return;
+    try {
+      await navigator.clipboard.writeText(userEmail);
+      setCopiedEmail(true);
+      setTimeout(() => setCopiedEmail(false), 2000);
+    } catch {
+      // Abaikan jika browser memblokir clipboard
+    }
+  }
+
   async function handleLogout() {
     const supabase = createClient();
     await supabase.auth.signOut();
@@ -188,9 +264,9 @@ export default function OnboardingPage() {
       topSlot={
         <div className="flex items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-white/85 px-3.5 py-2 backdrop-blur-xs">
           <p className="text-xs text-slate-600 truncate">
-            {userEmail ? (
+            {userDisplayName ? (
               <>
-                Masuk sebagai <span className="font-semibold text-slate-800">{userEmail}</span>
+                Masuk sebagai <span className="font-semibold text-slate-800">{userDisplayName}</span>
               </>
             ) : (
               ''
@@ -207,6 +283,55 @@ export default function OnboardingPage() {
         </div>
       }
     >
+      {/* Panduan khusus anggota tim (Kasir / Produksi) agar tidak salah membuat toko baru */}
+      <div className="mb-5 rounded-xl border border-sky-200/90 bg-sky-50/75 p-3.5 text-xs text-sky-950 space-y-2.5">
+        <div className="flex items-start gap-2.5">
+          <Users className="h-4 w-4 shrink-0 mt-0.5 text-sky-700" />
+          <div className="space-y-1">
+            <p className="font-bold text-sky-900">
+              Diundang sebagai staf (Kasir / Produksi)?
+            </p>
+            <p className="text-sky-800 leading-relaxed">
+              <strong>Jangan buat toko baru.</strong> Kirimkan email pendaftaran Anda ke Owner agar
+              ditautkan melalui menu <strong>Tim &amp; Peran</strong>, lalu klik{' '}
+              <strong>Cek Ulang Akses Toko</strong> di bawah ini.
+            </p>
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-2 pl-6">
+          <button
+            type="button"
+            disabled={recheckingAccess}
+            onClick={handleRecheckStoreAccess}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-sky-700 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-sky-800 disabled:opacity-60"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${recheckingAccess ? 'animate-spin' : ''}`} />
+            {recheckingAccess ? 'Memeriksa akses...' : 'Cek Ulang Akses Toko'}
+          </button>
+          {userEmail && (
+            <button
+              type="button"
+              onClick={handleCopyEmail}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-sky-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-sky-900 hover:bg-sky-100/60"
+            >
+              {copiedEmail ? (
+                <>
+                  <Check className="h-3.5 w-3.5 text-emerald-600" />
+                  Email Tersalin
+                </>
+              ) : (
+                <>
+                  <Copy className="h-3.5 w-3.5 text-sky-600" />
+                  Salin Email untuk Owner
+                </>
+              )}
+            </button>
+          )}
+        </div>
+        {accessNotice && (
+          <p className="pl-6 text-[11px] font-medium text-amber-800">{accessNotice}</p>
+        )}
+      </div>
       {error && (
         <div
           role="alert"

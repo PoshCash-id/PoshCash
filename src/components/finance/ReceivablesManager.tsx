@@ -27,6 +27,7 @@ import {
   formatRupiah,
 } from '@/lib/format';
 import { downloadStandardExcel } from '@/lib/excel-client';
+import { formatStaffName } from '@/lib/staff-name';
 import {
   addDaysIso,
   diffDaysFromToday,
@@ -972,7 +973,7 @@ export function ReceivablesManager({
                   kredit: r.credit || '',
                   saldo: r.runningBalance,
                   waktu: formatDateTimeWIB(r.inputAt),
-                  user: r.userEmail,
+                  user: formatStaffName(r.userEmail, 'Owner'),
                 })),
               ],
               summaryRows: [
@@ -2238,7 +2239,7 @@ export function ReceivablesManager({
                             {formatDateTimeWIB(row.inputAt)}
                           </td>
                           <td className="px-4 py-2.5 text-[11px] text-slate-600 whitespace-nowrap">
-                            {row.userEmail}
+                            {formatStaffName(row.userEmail, 'Owner')}
                           </td>
                         </tr>
                       ))
