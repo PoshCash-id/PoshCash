@@ -2,6 +2,7 @@
 
 import { Printer, X, CheckCircle2 } from 'lucide-react';
 import { formatDateTimeWIB, formatNumber } from '@/lib/format';
+import { PrintDocumentFooter } from '@/components/print/PrintDocumentFooter';
 import type { ProduceFromRecipeResult, Store } from '@/types/database';
 
 export interface ProductionSlipData {
@@ -54,7 +55,11 @@ export function ProductionSlipModal({ store, slip, onClose }: ProductionSlipModa
         </div>
 
         {/* Printable Production Slip Body */}
-        <div id="printable-production-slip" className="p-6 text-slate-900 space-y-5">
+        <div
+          id="printable-production-slip"
+          data-print-modal="a4"
+          className="p-6 text-slate-900 space-y-5 print:p-0"
+        >
           {/* Kop Identitas Merchant */}
           <div className="border-b-2 border-slate-900 pb-3">
             <p className="text-[11px] font-bold uppercase tracking-widest text-slate-500">
@@ -171,10 +176,11 @@ export function ProductionSlipModal({ store, slip, onClose }: ProductionSlipModa
             </div>
           </div>
 
-          {/* Footer Merchant */}
-          <p className="text-center text-xs text-slate-500 pt-3 border-t border-dashed border-slate-300 whitespace-pre-line">
+          {/* Footer Merchant (Screen) */}
+          <p className="text-center text-xs text-slate-500 pt-3 border-t border-dashed border-slate-300 whitespace-pre-line print:hidden">
             {store.receipt_footer || 'Terima kasih atas kunjungan Anda!'}
           </p>
+          <PrintDocumentFooter store={store} printedBy={slip.actorName} />
         </div>
 
         {/* Tombol Aksi Non-Print */}

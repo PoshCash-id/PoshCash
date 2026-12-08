@@ -13,8 +13,11 @@ import {
   Loader2,
   Eye,
   EyeOff,
+  Printer,
 } from 'lucide-react';
 import type { FinanceAccount, FinanceAccountType, Store } from '@/types/database';
+import { PrintDocumentHeader } from '@/components/print/PrintDocumentHeader';
+import { PrintDocumentFooter } from '@/components/print/PrintDocumentFooter';
 import { FinanceSubNav } from './FinanceSubNav';
 
 interface CoaManagerProps {
@@ -305,7 +308,7 @@ export function CoaManager({
       <FinanceSubNav />
 
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 print:hidden">
         <div>
           <h1 className="text-2xl font-bold text-slate-900">Daftar Akun (Chart of Accounts)</h1>
           <p className="text-sm text-slate-600 mt-0.5">
@@ -314,23 +317,33 @@ export function CoaManager({
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => {
-            setShowAddModal(true);
-            setFeedback(null);
-          }}
-          className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white shadow-xs hover:bg-emerald-700 transition-colors"
-        >
-          <Plus className="h-4 w-4" />
-          Tambah COA
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => window.print()}
+            className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
+          >
+            <Printer className="h-4 w-4 text-emerald-600" />
+            Cetak Daftar COA
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setShowAddModal(true);
+              setFeedback(null);
+            }}
+            className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white shadow-xs hover:bg-emerald-700 transition-colors"
+          >
+            <Plus className="h-4 w-4" />
+            Tambah COA
+          </button>
+        </div>
       </div>
 
       {/* Feedback Banner */}
       {feedback && (
         <div
-          className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-sm ${
+          className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-sm print:hidden ${
             feedback.type === 'success'
               ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
               : 'border-red-200 bg-red-50 text-red-700'
@@ -355,7 +368,7 @@ export function CoaManager({
       )}
 
       {/* Filter Bar */}
-      <div className="rounded-2xl bg-white border border-slate-200 p-4 shadow-xs space-y-3">
+      <div className="rounded-2xl bg-white border border-slate-200 p-4 shadow-xs space-y-3 print:hidden">
         <div className="flex flex-wrap items-center gap-1.5">
           {CATEGORY_TABS.map((tab) => {
             const active = categoryFilter === tab.value;
@@ -419,39 +432,52 @@ export function CoaManager({
         </div>
       </div>
 
-      {/* Hierarchical COA Table */}
-      <div className="rounded-2xl bg-white border border-slate-200 shadow-xs overflow-hidden">
-        <div className="border-b border-slate-100 px-5 py-3.5 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <ListTree className="h-4 w-4 text-emerald-600" />
-            <h2 className="text-sm font-bold text-slate-900">
-              Struktur Hierarki COA ({hierarchyRows.length} akun)
-            </h2>
-          </div>
-          <span className="text-[11px] text-slate-400 hidden sm:inline">
-            Postable = bisa diposting ke jurnal &bull; P/L = akun Laba Rugi
-          </span>
-        </div>
+      {/* Hierarchical COA Table (Printable) */}
+      <div id="printable-coa-report" className="space-y-4">
+        <PrintDocumentHeader title="Daftar Akun (Chart of Accounts)" store={store}>
+          <p>
+            Kategori:{' '}
+            <strong>
+              {categoryFilter === 'all' ? 'Semua Kategori' : TYPE_LABEL[categoryFilter]}
+            </strong>{' '}
+            &middot; Status: <strong>{showInactive ? 'Termasuk Nonaktif' : 'Aktif Saja'}</strong>{' '}
+            &middot; Total Akun: <strong>{hierarchyRows.length}</strong>
+            {search.trim() ? ` · Cari: "${search.trim()}"` : ''}
+          </p>
+        </PrintDocumentHeader>
 
-        {hierarchyRows.length === 0 ? (
-          <div className="p-10 text-center text-sm text-slate-500">
-            Tidak ada akun COA yang sesuai dengan filter.
+        <div className="rounded-2xl bg-white border border-slate-200 shadow-xs overflow-hidden print:rounded-lg print:border-slate-300 print:shadow-none">
+          <div className="border-b border-slate-100 px-5 py-3.5 flex items-center justify-between print:border-slate-300">
+            <div className="flex items-center gap-2">
+              <ListTree className="h-4 w-4 text-emerald-600 print:hidden" />
+              <h2 className="text-sm font-bold text-slate-900">
+                Struktur Hierarki COA ({hierarchyRows.length} akun)
+              </h2>
+            </div>
+            <span className="text-[11px] text-slate-400 hidden sm:inline print:inline print:text-slate-600">
+              Postable = bisa diposting ke jurnal &bull; P/L = akun Laba Rugi
+            </span>
           </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse text-xs">
-              <thead>
-                <tr className="border-b border-slate-200 bg-slate-50 text-slate-600">
-                  <th className="px-4 py-3 font-semibold w-28">Kode</th>
-                  <th className="px-4 py-3 font-semibold min-w-[260px]">Nama Akun</th>
-                  <th className="px-3 py-3 font-semibold">Kategori</th>
-                  <th className="px-3 py-3 font-semibold">Saldo Normal</th>
-                  <th className="px-3 py-3 font-semibold text-center">Postable</th>
-                  <th className="px-3 py-3 font-semibold text-center">Valid</th>
-                  <th className="px-3 py-3 font-semibold text-center">P/L</th>
-                  <th className="px-4 py-3 font-semibold text-right">Aksi</th>
-                </tr>
-              </thead>
+
+          {hierarchyRows.length === 0 ? (
+            <div className="p-10 text-center text-sm text-slate-500">
+              Tidak ada akun COA yang sesuai dengan filter.
+            </div>
+          ) : (
+            <div className="overflow-x-auto print:overflow-visible">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr className="border-b border-slate-200 bg-slate-50 text-slate-600 print:bg-slate-100 print:border-slate-300 print:text-slate-900">
+                    <th className="px-4 py-3 font-semibold w-28">Kode</th>
+                    <th className="px-4 py-3 font-semibold min-w-[260px]">Nama Akun</th>
+                    <th className="px-3 py-3 font-semibold">Kategori</th>
+                    <th className="px-3 py-3 font-semibold">Saldo Normal</th>
+                    <th className="px-3 py-3 font-semibold text-center">Postable</th>
+                    <th className="px-3 py-3 font-semibold text-center">Valid</th>
+                    <th className="px-3 py-3 font-semibold text-center">P/L</th>
+                    <th className="px-4 py-3 font-semibold text-right print:hidden">Aksi</th>
+                  </tr>
+                </thead>
               <tbody className="divide-y divide-slate-100">
                 {hierarchyRows.map(({ account, depth }) => {
                   const isHeader = account.is_postable === false;
@@ -584,7 +610,7 @@ export function CoaManager({
                         </span>
                       </td>
 
-                      <td className="px-4 py-2.5 text-right whitespace-nowrap">
+                      <td className="px-4 py-2.5 text-right whitespace-nowrap print:hidden">
                         {!isEditing && (
                           <div className="inline-flex items-center gap-1.5">
                             <button
@@ -617,11 +643,14 @@ export function CoaManager({
             </table>
           </div>
         )}
+        </div>
+
+        <PrintDocumentFooter store={store} />
       </div>
 
       {/* Modal Tambah COA */}
       {showAddModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/55 p-4 backdrop-blur-[1px]">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/55 p-4 backdrop-blur-[1px] print:hidden">
           <form
             onSubmit={handleCreateAccount}
             className="w-full max-w-lg rounded-2xl bg-white shadow-2xl border border-slate-200 overflow-hidden"

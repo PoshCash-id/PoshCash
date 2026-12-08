@@ -15,8 +15,11 @@ import {
   ChevronDown,
   Scale,
   RotateCcw,
+  Printer,
 } from 'lucide-react';
 import { formatDateID, formatRupiah } from '@/lib/format';
+import { PrintDocumentHeader } from '@/components/print/PrintDocumentHeader';
+import { PrintDocumentFooter } from '@/components/print/PrintDocumentFooter';
 import type {
   FinanceAccount,
   FinanceAccountType,
@@ -543,20 +546,31 @@ export function ManualJournalsManager({
     <div className="space-y-5 animate-posh-in">
       <FinanceSubNav />
 
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-          Jurnal Manual (Jurnal Umum)
-        </h1>
-        <p className="text-sm text-slate-600 mt-0.5">
-          Catat setoran modal, prive pemilik, pembelian aset/peralatan, atau penyesuaian akuntansi
-          dengan prinsip berpasangan (Total Debit = Total Kredit).
-        </p>
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 print:hidden">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+            Jurnal Manual (Jurnal Umum)
+          </h1>
+          <p className="text-sm text-slate-600 mt-0.5">
+            Catat setoran modal, prive pemilik, pembelian aset/peralatan, atau penyesuaian akuntansi
+            dengan prinsip berpasangan (Total Debit = Total Kredit).
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => window.print()}
+          disabled={filteredJournals.length === 0}
+          className="self-start sm:self-auto inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+        >
+          <Printer className="h-4 w-4 text-emerald-600" />
+          Cetak Jurnal A4
+        </button>
       </div>
 
       {feedback && (
         <div
           role={feedback.type === 'error' ? 'alert' : 'status'}
-          className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-sm animate-posh-in ${
+          className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-sm animate-posh-in print:hidden ${
             feedback.type === 'success'
               ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
               : 'border-red-200 bg-red-50 text-red-700'
@@ -580,10 +594,10 @@ export function ManualJournalsManager({
         </div>
       )}
 
-      {/* Form Input Jurnal */}
+      {/* Form Input Jurnal (Non-Print) */}
       <form
         onSubmit={handleSubmit}
-        className="rounded-2xl bg-white border border-slate-200/90 shadow-2xs"
+        className="rounded-2xl bg-white border border-slate-200/90 shadow-2xs print:hidden"
       >
         <div className="border-b border-slate-100 px-5 py-4 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
@@ -945,16 +959,28 @@ export function ManualJournalsManager({
         </div>
       </form>
 
-      {/* Daftar Riwayat Jurnal */}
-      <div className="rounded-2xl bg-white border border-slate-200/90 shadow-2xs overflow-hidden">
-        <div className="border-b border-slate-100 px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <h2 className="text-sm font-bold text-slate-900">
-            Riwayat Jurnal Manual ({filteredJournals.length}
-            {filteredJournals.length !== journals.length ? ` dari ${journals.length}` : ''})
-          </h2>
+      {/* Daftar Riwayat Jurnal (Printable) */}
+      <div id="printable-journals-report" className="space-y-4">
+        <PrintDocumentHeader title="Laporan Jurnal Manual (Jurnal Umum)" store={store}>
+          <p>
+            Status Filter:{' '}
+            <strong className="uppercase">
+              {historyStatus === 'all' ? 'Semua' : historyStatus}
+            </strong>{' '}
+            &middot; Jumlah Jurnal: <strong>{filteredJournals.length}</strong>
+            {historySearch.trim() ? ` · Pencarian: "${historySearch.trim()}"` : ''}
+          </p>
+        </PrintDocumentHeader>
 
-          {journals.length > 0 && (
-            <div className="flex flex-wrap items-center gap-2">
+        <div className="rounded-2xl bg-white border border-slate-200/90 shadow-2xs overflow-hidden print:rounded-lg print:border-slate-300 print:shadow-none">
+          <div className="border-b border-slate-100 px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 print:border-slate-300">
+            <h2 className="text-sm font-bold text-slate-900">
+              Riwayat Jurnal Manual ({filteredJournals.length}
+              {filteredJournals.length !== journals.length ? ` dari ${journals.length}` : ''})
+            </h2>
+
+            {journals.length > 0 && (
+              <div className="flex flex-wrap items-center gap-2 print:hidden">
               <div className="relative flex-1 sm:w-56">
                 <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
                 <input
@@ -1016,7 +1042,7 @@ export function ManualJournalsManager({
               return (
                 <div
                   key={j.id}
-                  className={`p-5 space-y-3 ${isVoid ? 'bg-slate-50/70 opacity-75' : ''}`}
+                  className={`p-5 space-y-3 break-inside-avoid ${isVoid ? 'bg-slate-50/70 opacity-75' : ''}`}
                 >
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div>
@@ -1052,7 +1078,7 @@ export function ManualJournalsManager({
                           type="button"
                           disabled={voidingId === j.id}
                           onClick={() => handleVoidJournal(j)}
-                          className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-white px-2.5 py-1 text-xs font-semibold text-red-600 hover:bg-red-50 disabled:opacity-50"
+                          className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-white px-2.5 py-1 text-xs font-semibold text-red-600 hover:bg-red-50 disabled:opacity-50 print:hidden"
                         >
                           {voidingId === j.id ? (
                             <Loader2 className="h-3 w-3 animate-spin" />
@@ -1112,6 +1138,9 @@ export function ManualJournalsManager({
             })}
           </div>
         )}
+        </div>
+
+        <PrintDocumentFooter store={store} />
       </div>
     </div>
   );

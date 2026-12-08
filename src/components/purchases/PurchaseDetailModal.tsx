@@ -10,17 +10,22 @@ import {
   Ban,
   CreditCard,
   History,
+  Printer,
 } from 'lucide-react';
 import { formatDateID, formatNumber, formatRupiah } from '@/lib/format';
+import { PrintDocumentHeader } from '@/components/print/PrintDocumentHeader';
+import { PrintDocumentFooter } from '@/components/print/PrintDocumentFooter';
 import type {
   PaymentMethod,
   Purchase,
   PurchaseItem,
   PurchasePayment,
+  Store,
   Supplier,
 } from '@/types/database';
 
 interface PurchaseDetailModalProps {
+  store: Store;
   storeId: string;
   purchase: Purchase;
   canManage: boolean;
@@ -36,6 +41,7 @@ const METHOD_LABEL: Record<PaymentMethod, string> = {
 };
 
 export function PurchaseDetailModal({
+  store,
   storeId,
   purchase: initialPurchase,
   canManage,
@@ -199,10 +205,20 @@ export function PurchaseDetailModal({
     }
   }
 
+  const statusLabel =
+    purchase.status === 'voided'
+      ? 'Void (Dibatalkan)'
+      : purchase.payment_status === 'paid'
+        ? 'Lunas'
+        : purchase.payment_status === 'partial'
+          ? 'Cicilan / Sebagian'
+          : 'Belum Bayar';
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/55 p-4 backdrop-blur-[1px]">
-      <div className="w-full max-w-2xl max-h-[92vh] overflow-y-auto rounded-2xl bg-white shadow-2xl border border-slate-200">
-        <div className="sticky top-0 z-10 flex items-center justify-between bg-white px-5 py-4 border-b border-slate-100">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/55 p-4 backdrop-blur-[1px] print:static print:bg-white print:p-0">
+      <div className="w-full max-w-2xl max-h-[92vh] overflow-y-auto rounded-2xl bg-white shadow-2xl border border-slate-200 print:max-w-none print:max-h-none print:overflow-visible print:rounded-none print:border-0 print:shadow-none">
+        {/* Sticky Modal Header (Non-Print) */}
+        <div className="sticky top-0 z-10 flex items-center justify-between gap-2 bg-white px-5 py-4 border-b border-slate-100 print:hidden">
           <div className="flex items-center gap-2 min-w-0">
             <Truck className="h-5 w-5 text-emerald-600 shrink-0" />
             <div className="min-w-0">
@@ -215,55 +231,130 @@ export function PurchaseDetailModal({
               </p>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
-            aria-label="Tutup detail"
-          >
-            <X className="h-5 w-5" />
-          </button>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              disabled={loading}
+              onClick={() => window.print()}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100 disabled:opacity-50"
+            >
+              <Printer className="h-3.5 w-3.5" />
+              Cetak Nota
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+              aria-label="Tutup detail"
+            >
+              <X className="h-5 w-5" />
+            </button>
+          </div>
         </div>
 
-        <div className="p-5 space-y-5">
+        {/* Printable Document Body */}
+        <div
+          id="printable-purchase-detail"
+          data-print-modal="a4"
+          className="p-5 space-y-5 print:p-0 print:space-y-4"
+        >
+          {/* Formal Print Header */}
+          <PrintDocumentHeader title="Nota Pembelian Barang Supplier" store={store}>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p>
+                No. Nota: <strong className="font-mono">{purchase.invoice_number}</strong> &middot;
+                Tanggal:{' '}
+                <strong>{formatDateID(`${purchase.purchase_date}T00:00:00+07:00`)}</strong>
+              </p>
+              <p>
+                Status: <strong className="uppercase">{statusLabel}</strong>
+              </p>
+            </div>
+          </PrintDocumentHeader>
+
           {error && (
-            <div className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-700">
+            <div className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-700 print:hidden">
               <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
               <span>{error}</span>
             </div>
           )}
 
           {purchase.status === 'voided' && (
-            <div className="rounded-xl border border-red-200 bg-red-50 p-3.5 text-xs text-red-800 space-y-1">
-              <div className="flex items-center gap-1.5 font-bold text-red-700">
+            <div className="rounded-xl border border-red-200 bg-red-50 p-3.5 text-xs text-red-800 space-y-1 print:border-slate-400 print:bg-white print:text-slate-900">
+              <div className="flex items-center gap-1.5 font-bold text-red-700 print:text-slate-900">
                 <Ban className="h-4 w-4" />
-                <span>NOTA PEMBELIAN DI-VOID</span>
+                <span>NOTA PEMBELIAN DI-VOID (DIBATALKAN)</span>
               </div>
               <p>Alasan: {purchase.void_reason || '-'}</p>
             </div>
           )}
 
+          {/* Informasi Nota & Supplier */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 print:grid-cols-2 gap-3 rounded-2xl border border-slate-200 bg-slate-50/70 p-4 text-xs print:rounded-lg print:border-slate-300 print:bg-white break-inside-avoid">
+            <div className="space-y-1">
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                Informasi Supplier
+              </p>
+              <p className="text-sm font-bold text-slate-900">
+                {supplier?.name ?? (loading ? 'Memuat supplier...' : '-')}
+              </p>
+              {supplier?.phone && <p className="text-slate-600">Telp/WA: {supplier.phone}</p>}
+              {supplier?.address && <p className="text-slate-600">{supplier.address}</p>}
+            </div>
+            <div className="space-y-1 sm:text-right print:text-right">
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                Informasi Nota
+              </p>
+              <p className="font-mono font-bold text-slate-900">{purchase.invoice_number}</p>
+              <p className="text-slate-600">
+                Tanggal:{' '}
+                <strong className="text-slate-800">
+                  {formatDateID(`${purchase.purchase_date}T00:00:00+07:00`)}
+                </strong>
+              </p>
+              <p className="text-slate-600">
+                Status:{' '}
+                <strong
+                  className={
+                    purchase.status === 'voided'
+                      ? 'text-red-700 print:text-slate-900'
+                      : purchase.payment_status === 'paid'
+                        ? 'text-emerald-700 print:text-slate-900'
+                        : 'text-amber-700 print:text-slate-900'
+                  }
+                >
+                  {statusLabel}
+                </strong>
+              </p>
+            </div>
+            {purchase.notes && (
+              <div className="sm:col-span-2 print:col-span-2 pt-2 border-t border-slate-200 text-slate-700">
+                <span className="font-semibold text-slate-800">Catatan Nota:</span> {purchase.notes}
+              </div>
+            )}
+          </div>
+
           {/* Payment Progress Box */}
-          <div className="rounded-2xl bg-slate-50 border border-slate-200 p-4 space-y-3">
+          <div className="rounded-2xl bg-slate-50 border border-slate-200 p-4 space-y-3 print:rounded-lg print:bg-white print:border-slate-300 break-inside-avoid">
             <div className="grid grid-cols-3 gap-2 text-xs">
               <div>
-                <p className="text-slate-500">Total Nota</p>
+                <p className="text-slate-500 print:text-slate-700">Total Nota</p>
                 <p className="mt-0.5 text-sm font-bold text-slate-900 tabular-nums">
                   {formatRupiah(total)}
                 </p>
               </div>
               <div>
-                <p className="text-slate-500">Sudah Dibayar</p>
-                <p className="mt-0.5 text-sm font-bold text-emerald-700 tabular-nums">
+                <p className="text-slate-500 print:text-slate-700">Sudah Dibayar</p>
+                <p className="mt-0.5 text-sm font-bold text-emerald-700 tabular-nums print:text-slate-900">
                   {formatRupiah(paid)}
                 </p>
               </div>
               <div>
-                <p className="text-slate-500">Sisa Hutang</p>
+                <p className="text-slate-500 print:text-slate-700">Sisa Hutang</p>
                 <p
                   className={`mt-0.5 text-sm font-extrabold tabular-nums ${
                     remaining > 0 ? 'text-amber-700' : 'text-emerald-700'
-                  }`}
+                  } print:text-slate-900`}
                 >
                   {formatRupiah(remaining)}
                 </p>
@@ -271,10 +362,10 @@ export function PurchaseDetailModal({
             </div>
             <div className="space-y-1">
               <div className="flex justify-between text-[11px] font-medium text-slate-600">
-                <span>Progres Pembayaran</span>
+                <span>Progres Pembayaran ({statusLabel})</span>
                 <span>{paidPct}%</span>
               </div>
-              <div className="h-2 w-full rounded-full bg-slate-200 overflow-hidden">
+              <div className="h-2 w-full rounded-full bg-slate-200 overflow-hidden print:border print:border-slate-300">
                 <div
                   className={`h-full rounded-full ${
                     remaining === 0 ? 'bg-emerald-500' : 'bg-amber-500'
@@ -287,8 +378,8 @@ export function PurchaseDetailModal({
 
           {/* Items Table */}
           <div>
-            <h3 className="text-xs font-bold uppercase tracking-wide text-slate-500 mb-2">
-              Rincian Barang Dibeli
+            <h3 className="text-xs font-bold uppercase tracking-wide text-slate-500 print:text-slate-800 mb-2">
+              Rincian Barang Dibeli ({items.length} item)
             </h3>
             {loading ? (
               <div className="flex items-center gap-2 py-4 text-xs text-slate-500">
@@ -296,25 +387,29 @@ export function PurchaseDetailModal({
                 <span>Memuat barang...</span>
               </div>
             ) : (
-              <div className="overflow-x-auto rounded-xl border border-slate-200">
+              <div className="overflow-x-auto print:overflow-visible rounded-xl border border-slate-200 print:rounded-lg print:border-slate-300">
                 <table className="w-full text-left border-collapse text-xs">
                   <thead>
-                    <tr className="bg-slate-50 border-b border-slate-200 text-slate-600">
-                      <th className="px-3 py-2">Produk</th>
+                    <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 print:bg-slate-100 print:border-slate-300 print:text-slate-900">
+                      <th className="px-3 py-2 w-9 text-center">No</th>
+                      <th className="px-3 py-2">Produk / Bahan</th>
                       <th className="px-3 py-2 text-right">Qty</th>
                       <th className="px-3 py-2 text-right">Harga Beli</th>
                       <th className="px-3 py-2 text-right">Subtotal</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {items.map((item) => (
-                      <tr key={item.id}>
+                  <tbody className="divide-y divide-slate-100 print:divide-slate-200">
+                    {items.map((item, idx) => (
+                      <tr key={item.id} className="break-inside-avoid">
+                        <td className="px-3 py-2 text-center text-slate-500 tabular-nums">
+                          {idx + 1}
+                        </td>
                         <td className="px-3 py-2">
                           <p className="font-semibold text-slate-900">
                             {item.product_name_snapshot}
                           </p>
                           {item.item_type === 'ingredient' && item.qty_in_base_unit ? (
-                            <p className="text-[11px] text-emerald-700">
+                            <p className="text-[11px] text-emerald-700 print:text-slate-600">
                               Bahan Baku &bull; {formatNumber(item.quantity)}{' '}
                               {item.purchase_unit_snapshot ?? ''} &rarr;{' '}
                               {formatNumber(Number(item.qty_in_base_unit))}{' '}
@@ -322,28 +417,39 @@ export function PurchaseDetailModal({
                             </p>
                           ) : null}
                         </td>
-                        <td className="px-3 py-2 text-right tabular-nums">
+                        <td className="px-3 py-2 text-right tabular-nums whitespace-nowrap">
                           {formatNumber(item.quantity)}
+                          {item.purchase_unit_snapshot ? ` ${item.purchase_unit_snapshot}` : ''}
                         </td>
-                        <td className="px-3 py-2 text-right tabular-nums">
+                        <td className="px-3 py-2 text-right tabular-nums whitespace-nowrap">
                           {formatRupiah(item.unit_cost)}
                         </td>
-                        <td className="px-3 py-2 text-right font-bold text-slate-900 tabular-nums">
+                        <td className="px-3 py-2 text-right font-bold text-slate-900 tabular-nums whitespace-nowrap">
                           {formatRupiah(item.subtotal)}
                         </td>
                       </tr>
                     ))}
                   </tbody>
+                  <tfoot>
+                    <tr className="border-t-2 border-slate-200 bg-slate-50 font-bold text-slate-900 print:border-slate-400 print:bg-slate-100">
+                      <td colSpan={4} className="px-3 py-2.5 text-right uppercase text-[11px]">
+                        Total Nota Pembelian
+                      </td>
+                      <td className="px-3 py-2.5 text-right text-sm tabular-nums whitespace-nowrap">
+                        {formatRupiah(total)}
+                      </td>
+                    </tr>
+                  </tfoot>
                 </table>
               </div>
             )}
           </div>
 
-          {/* Form Catat Pembayaran / Cicilan */}
+          {/* Form Catat Pembayaran / Cicilan (Non-Print) */}
           {canManage && purchase.status === 'completed' && remaining > 0 && (
             <form
               onSubmit={handleRecordPayment}
-              className="rounded-2xl border border-emerald-200 bg-emerald-50/40 p-4 space-y-3"
+              className="rounded-2xl border border-emerald-200 bg-emerald-50/40 p-4 space-y-3 print:hidden"
             >
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5 text-sm font-bold text-emerald-900">
@@ -426,38 +532,75 @@ export function PurchaseDetailModal({
 
           {/* Payment History */}
           <div>
-            <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-slate-500 mb-2">
-              <History className="h-3.5 w-3.5" />
+            <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-slate-500 print:text-slate-800 mb-2">
+              <History className="h-3.5 w-3.5 print:hidden" />
               <span>Riwayat Pembayaran ({payments.length})</span>
             </div>
             {payments.length === 0 ? (
-              <p className="text-xs text-slate-400">Belum ada pembayaran tercatat untuk nota ini.</p>
+              <p className="text-xs text-slate-400 print:text-slate-600">
+                Belum ada pembayaran tercatat untuk nota ini.
+              </p>
             ) : (
-              <div className="space-y-1.5">
-                {payments.map((pm) => (
-                  <div
-                    key={pm.id}
-                    className="flex items-center justify-between rounded-xl border border-slate-100 bg-slate-50 px-3.5 py-2.5 text-xs"
-                  >
-                    <div>
-                      <p className="font-semibold text-slate-800">
-                        {formatDateID(`${pm.payment_date}T00:00:00+07:00`)} &middot;{' '}
-                        {METHOD_LABEL[pm.payment_method]}
-                      </p>
-                      {pm.notes && <p className="text-[11px] text-slate-500">{pm.notes}</p>}
-                    </div>
-                    <span className="font-bold text-emerald-700 tabular-nums whitespace-nowrap">
-                      +{formatRupiah(pm.amount)}
-                    </span>
-                  </div>
-                ))}
+              <div className="overflow-x-auto print:overflow-visible rounded-xl border border-slate-200 print:rounded-lg print:border-slate-300">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 print:bg-slate-100 print:border-slate-300 print:text-slate-900">
+                      <th className="px-3 py-2">Tanggal</th>
+                      <th className="px-3 py-2">Metode</th>
+                      <th className="px-3 py-2">Catatan</th>
+                      <th className="px-3 py-2 text-right">Nominal Bayar</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 print:divide-slate-200">
+                    {payments.map((pm) => (
+                      <tr key={pm.id} className="break-inside-avoid">
+                        <td className="px-3 py-2 font-medium text-slate-800 whitespace-nowrap">
+                          {formatDateID(`${pm.payment_date}T00:00:00+07:00`)}
+                        </td>
+                        <td className="px-3 py-2 text-slate-700 whitespace-nowrap">
+                          {METHOD_LABEL[pm.payment_method]}
+                        </td>
+                        <td className="px-3 py-2 text-slate-600">{pm.notes || '-'}</td>
+                        <td className="px-3 py-2 text-right font-bold text-emerald-700 print:text-slate-900 tabular-nums whitespace-nowrap">
+                          {formatRupiah(pm.amount)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                  <tfoot>
+                    <tr className="border-t border-slate-200 bg-slate-50 font-bold text-slate-900 print:border-slate-400 print:bg-slate-100">
+                      <td colSpan={3} className="px-3 py-2 text-right uppercase text-[11px]">
+                        Total Pembayaran Tercatat
+                      </td>
+                      <td className="px-3 py-2 text-right tabular-nums whitespace-nowrap">
+                        {formatRupiah(paid)}
+                      </td>
+                    </tr>
+                  </tfoot>
+                </table>
               </div>
             )}
           </div>
 
-          {/* Void Section */}
+          {/* Blok Tanda Tangan (khusus cetak) */}
+          <div className="hidden print:grid grid-cols-2 gap-8 pt-6 text-center text-xs text-slate-700 break-inside-avoid">
+            <div>
+              <p className="mb-14">Disiapkan / Diperiksa Oleh,</p>
+              <p className="border-t border-slate-400 pt-1 font-semibold text-slate-900 max-w-[200px] mx-auto">
+                {store.name}
+              </p>
+            </div>
+            <div>
+              <p className="mb-14">Pihak Supplier,</p>
+              <p className="border-t border-slate-400 pt-1 font-semibold text-slate-900 max-w-[200px] mx-auto">
+                {supplier?.name ?? '( ................................ )'}
+              </p>
+            </div>
+          </div>
+
+          {/* Void Section (Non-Print) */}
           {canManage && purchase.status === 'completed' && (
-            <div className="pt-3 border-t border-slate-100">
+            <div className="pt-3 border-t border-slate-100 print:hidden">
               {!showVoidBox ? (
                 <button
                   type="button"
@@ -505,6 +648,29 @@ export function PurchaseDetailModal({
               )}
             </div>
           )}
+
+          {/* Print Document Footer */}
+          <PrintDocumentFooter store={store} />
+        </div>
+
+        {/* Sticky Footer Bar (Non-Print) */}
+        <div className="flex items-center justify-end gap-2 border-t border-slate-100 bg-slate-50/70 px-5 py-3.5 print:hidden">
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+          >
+            Tutup
+          </button>
+          <button
+            type="button"
+            disabled={loading}
+            onClick={() => window.print()}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+          >
+            <Printer className="h-3.5 w-3.5" />
+            Cetak Nota Pembelian (A4)
+          </button>
         </div>
       </div>
     </div>

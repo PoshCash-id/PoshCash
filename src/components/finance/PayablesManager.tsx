@@ -2095,10 +2095,10 @@ export function PayablesManager({
       {/* TAB 2: DAFTAR & FORM PEMBAYARAN HUTANG KE SUPPLIER                  */}
       {/* =================================================================== */}
       {activeTab === 'payments' && (
-        <div className="space-y-5 print:hidden">
+        <div className="space-y-5">
           <form
             onSubmit={handleCreatePayment}
-            className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs space-y-4"
+            className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs space-y-4 print:hidden"
           >
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
               <div>
@@ -2451,144 +2451,199 @@ export function PayablesManager({
             </div>
           </form>
 
-          {/* Daftar Riwayat Pembayaran Hutang & Approval */}
-          <div className="rounded-2xl border border-slate-200 bg-white shadow-2xs overflow-hidden">
-            <div className="border-b border-slate-100 bg-slate-50/70 px-5 py-3 flex items-center justify-between">
-              <h3 className="text-sm font-bold text-slate-900">
-                Daftar Pembayaran Hutang &amp; Riwayat Approval
-              </h3>
-              <span className="text-xs text-slate-500">{filteredPayments.length} transaksi</span>
+          {/* Daftar Riwayat Pembayaran Hutang & Approval (Printable) */}
+          <div id="printable-ap-payments" className="space-y-4">
+            <PrintDocumentHeader title="Daftar Pembayaran Hutang Supplier (A/P)" store={store}>
+              <p>
+                Periode:{' '}
+                <strong>
+                  {formatDateID(`${fromDate}T00:00:00+07:00`)} s/d{' '}
+                  {formatDateID(`${toDate}T00:00:00+07:00`)}
+                </strong>{' '}
+                &middot; Total Transaksi: <strong>{filteredPayments.length}</strong>
+              </p>
+            </PrintDocumentHeader>
+
+            <div className="rounded-2xl border border-slate-200 bg-white shadow-2xs overflow-hidden print:rounded-lg print:border-slate-300 print:shadow-none">
+              <div className="border-b border-slate-100 bg-slate-50/70 px-5 py-3 flex items-center justify-between print:border-slate-300">
+                <h3 className="text-sm font-bold text-slate-900">
+                  Daftar Pembayaran Hutang &amp; Riwayat Approval
+                </h3>
+                <span className="text-xs text-slate-500">{filteredPayments.length} transaksi</span>
+              </div>
+
+              {filteredPayments.length === 0 ? (
+                <div className="p-8 text-center text-xs text-slate-500">
+                  Belum ada pembayaran hutang tercatat pada periode ini.
+                </div>
+              ) : (
+                <div className="overflow-x-auto print:overflow-visible">
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr className="border-b border-slate-100 text-slate-500 print:border-slate-300 print:bg-slate-100 print:text-slate-900">
+                        <th className="px-4 py-2.5">No. Pembayaran &amp; Tgl</th>
+                        <th className="px-3 py-2.5">Supplier &amp; Rekening</th>
+                        <th className="px-3 py-2.5">Akun &amp; Giro/Transfer</th>
+                        <th className="px-3 py-2.5 text-right">Total Bayar</th>
+                        <th className="px-3 py-2.5 text-center">Status Approval</th>
+                        <th className="px-4 py-2.5 text-right print:hidden">Aksi</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 print:divide-slate-200">
+                      {filteredPayments.map((pay) => (
+                        <tr
+                          key={pay.id}
+                          className={`break-inside-avoid ${
+                            pay.approval_status === 'voided' ? 'opacity-60 bg-slate-50' : ''
+                          }`}
+                        >
+                          <td className="px-4 py-3 whitespace-nowrap">
+                            <p className="font-mono font-bold text-slate-900">{pay.payment_number}</p>
+                            <p className="text-[11px] text-slate-500">
+                              {formatDateShortID(pay.payment_date)}
+                            </p>
+                          </td>
+                          <td className="px-3 py-3">
+                            <p className="font-semibold text-slate-900">{pay.supplier_name}</p>
+                            <p className="text-[11px] text-slate-500">
+                              {[pay.target_bank_name, pay.target_account_number]
+                                .filter(Boolean)
+                                .join(' · ') || 'Rekening standar'}
+                            </p>
+                          </td>
+                          <td className="px-3 py-3">
+                            <p className="font-medium text-slate-800">{pay.account_label}</p>
+                            <p className="text-[11px] text-slate-500 uppercase">
+                              {pay.payment_type}
+                              {pay.giro_or_transfer_no ? ` · ${pay.giro_or_transfer_no}` : ''}
+                            </p>
+                          </td>
+                          <td className="px-3 py-3 text-right font-bold text-emerald-700 print:text-slate-900 tabular-nums whitespace-nowrap">
+                            {formatRupiah(pay.total_paid)}
+                          </td>
+                          <td className="px-3 py-3 text-center">
+                            <span
+                              className={`inline-flex rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase ${
+                                pay.approval_status === 'paid'
+                                  ? 'bg-emerald-100 text-emerald-800'
+                                  : pay.approval_status === 'pending'
+                                    ? 'bg-amber-100 text-amber-800'
+                                    : 'bg-red-100 text-red-700'
+                              }`}
+                            >
+                              {pay.approval_status === 'paid'
+                                ? 'Disetujui / Dibayar'
+                                : pay.approval_status === 'pending'
+                                  ? 'Menunggu Approval'
+                                  : 'Void'}
+                            </span>
+                          </td>
+                          <td className="px-4 py-3 print:hidden">
+                            <div className="flex items-center justify-end gap-1.5">
+                              {pay.approval_status === 'pending' && (
+                                <button
+                                  type="button"
+                                  onClick={() => void handleApprovePayment(pay)}
+                                  className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-emerald-700"
+                                >
+                                  <Check className="h-3 w-3" />
+                                  Setujui
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => setViewingPayment(pay)}
+                                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50"
+                              >
+                                <History className="h-3 w-3" />
+                                Detail / Cetak
+                              </button>
+                              {pay.approval_status !== 'voided' && (
+                                <button
+                                  type="button"
+                                  onClick={() => void handleVoidPayment(pay)}
+                                  className="rounded-lg border border-red-200 p-1 text-red-600 hover:bg-red-50"
+                                  title="Void Pembayaran"
+                                >
+                                  <Ban className="h-3.5 w-3.5" />
+                                </button>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
             </div>
 
-            {filteredPayments.length === 0 ? (
-              <div className="p-8 text-center text-xs text-slate-500">
-                Belum ada pembayaran hutang tercatat pada periode ini.
-              </div>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse text-xs">
-                  <thead>
-                    <tr className="border-b border-slate-100 text-slate-500">
-                      <th className="px-4 py-2.5">No. Pembayaran &amp; Tgl</th>
-                      <th className="px-3 py-2.5">Supplier &amp; Rekening</th>
-                      <th className="px-3 py-2.5">Akun &amp; Giro/Transfer</th>
-                      <th className="px-3 py-2.5 text-right">Total Bayar</th>
-                      <th className="px-3 py-2.5 text-center">Status Approval</th>
-                      <th className="px-4 py-2.5 text-right">Aksi</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {filteredPayments.map((pay) => (
-                      <tr
-                        key={pay.id}
-                        className={pay.approval_status === 'voided' ? 'opacity-60 bg-slate-50' : ''}
-                      >
-                        <td className="px-4 py-3 whitespace-nowrap">
-                          <p className="font-mono font-bold text-slate-900">{pay.payment_number}</p>
-                          <p className="text-[11px] text-slate-500">
-                            {formatDateShortID(pay.payment_date)}
-                          </p>
-                        </td>
-                        <td className="px-3 py-3">
-                          <p className="font-semibold text-slate-900">{pay.supplier_name}</p>
-                          <p className="text-[11px] text-slate-500">
-                            {[pay.target_bank_name, pay.target_account_number]
-                              .filter(Boolean)
-                              .join(' · ') || 'Rekening standar'}
-                          </p>
-                        </td>
-                        <td className="px-3 py-3">
-                          <p className="font-medium text-slate-800">{pay.account_label}</p>
-                          <p className="text-[11px] text-slate-500 uppercase">
-                            {pay.payment_type}
-                            {pay.giro_or_transfer_no ? ` · ${pay.giro_or_transfer_no}` : ''}
-                          </p>
-                        </td>
-                        <td className="px-3 py-3 text-right font-bold text-emerald-700 tabular-nums whitespace-nowrap">
-                          {formatRupiah(pay.total_paid)}
-                        </td>
-                        <td className="px-3 py-3 text-center">
-                          <span
-                            className={`inline-flex rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase ${
-                              pay.approval_status === 'paid'
-                                ? 'bg-emerald-100 text-emerald-800'
-                                : pay.approval_status === 'pending'
-                                  ? 'bg-amber-100 text-amber-800'
-                                  : 'bg-red-100 text-red-700'
-                            }`}
-                          >
-                            {pay.approval_status === 'paid'
-                              ? 'Disetujui / Dibayar'
-                              : pay.approval_status === 'pending'
-                                ? 'Menunggu Approval'
-                                : 'Void'}
-                          </span>
-                        </td>
-                        <td className="px-4 py-3">
-                          <div className="flex items-center justify-end gap-1.5">
-                            {pay.approval_status === 'pending' && (
-                              <button
-                                type="button"
-                                onClick={() => void handleApprovePayment(pay)}
-                                className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-emerald-700"
-                              >
-                                <Check className="h-3 w-3" />
-                                Setujui
-                              </button>
-                            )}
-                            <button
-                              type="button"
-                              onClick={() => setViewingPayment(pay)}
-                              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50"
-                            >
-                              <History className="h-3 w-3" />
-                              Approval
-                            </button>
-                            {pay.approval_status !== 'voided' && (
-                              <button
-                                type="button"
-                                onClick={() => void handleVoidPayment(pay)}
-                                className="rounded-lg border border-red-200 p-1 text-red-600 hover:bg-red-50"
-                                title="Void Pembayaran"
-                              >
-                                <Ban className="h-3.5 w-3.5" />
-                              </button>
-                            )}
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
+            <PrintDocumentFooter store={store} />
           </div>
         </div>
       )}
 
-      {/* Modal Detail Rincian Hutang A/P */}
+      {/* Modal Detail Rincian Hutang A/P (Printable A4) */}
       {viewingBill && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 print:hidden">
-          <div className="w-full max-w-2xl rounded-2xl bg-white shadow-xl border border-slate-200 overflow-hidden">
-            <div className="flex items-center justify-between border-b border-slate-100 bg-slate-50 px-5 py-3.5">
-              <div>
-                <h3 className="text-sm font-bold text-slate-900">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 print:static print:bg-white print:p-0">
+          <div className="w-full max-w-2xl rounded-2xl bg-white shadow-xl border border-slate-200 overflow-hidden print:max-w-none print:rounded-none print:border-0 print:shadow-none">
+            <div className="flex items-center justify-between gap-2 border-b border-slate-100 bg-slate-50 px-5 py-3.5 print:hidden">
+              <div className="min-w-0">
+                <h3 className="text-sm font-bold text-slate-900 truncate">
                   Detail Hutang A/P — {viewingBill.ap_number}
                 </h3>
                 <p className="text-xs text-slate-500">
                   {viewingBill.supplier_name} · Inv {viewingBill.invoice_number}
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => setViewingBill(null)}
-                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100"
-              >
-                <X className="h-4 w-4" />
-              </button>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100"
+                >
+                  <Printer className="h-3.5 w-3.5" />
+                  Cetak A4
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setViewingBill(null)}
+                  className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100"
+                  aria-label="Tutup detail hutang A/P"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
             </div>
-            <div className="p-5 space-y-3 text-xs max-h-[75vh] overflow-y-auto">
-              <div className="grid grid-cols-2 gap-3 rounded-xl bg-slate-50 p-3">
+
+            <div
+              id="printable-ap-bill-detail"
+              data-print-modal="a4"
+              className="p-5 space-y-4 text-xs max-h-[75vh] overflow-y-auto print:p-0 print:max-h-none print:overflow-visible"
+            >
+              <PrintDocumentHeader title="Detail Tagihan Hutang Pembelian (A/P)" store={store}>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p>
+                    No. A/P: <strong className="font-mono">{viewingBill.ap_number}</strong> &middot;
+                    Invoice: <strong className="font-mono">{viewingBill.invoice_number}</strong>
+                  </p>
+                  <p>
+                    Status: <strong className="uppercase">{viewingBill.status}</strong>
+                  </p>
+                </div>
+              </PrintDocumentHeader>
+
+              <div className="grid grid-cols-2 gap-3 rounded-xl bg-slate-50 border border-slate-200 p-3.5 print:bg-white print:border-slate-300">
+                <div>
+                  <span className="text-slate-500">Supplier:</span>
+                  <p className="font-bold text-slate-900">{viewingBill.supplier_name}</p>
+                </div>
+                <div>
+                  <span className="text-slate-500">No. Invoice Supplier:</span>
+                  <p className="font-mono font-semibold text-slate-900">
+                    {viewingBill.invoice_number}
+                  </p>
+                </div>
                 <div>
                   <span className="text-slate-500">Tgl AP / Jatuh Tempo:</span>
                   <p className="font-semibold text-slate-900">
@@ -2618,7 +2673,42 @@ export function PayablesManager({
                 </div>
               </div>
 
-              <div className="space-y-1 border-t border-slate-100 pt-2">
+              {viewingBill.items && viewingBill.items.length > 0 && (
+                <div className="overflow-x-auto print:overflow-visible rounded-xl border border-slate-200 print:border-slate-300">
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 print:bg-slate-100 print:border-slate-300 print:text-slate-900">
+                        <th className="px-3 py-2 w-8 text-center">No</th>
+                        <th className="px-3 py-2">Uraian Item / Pembelian</th>
+                        <th className="px-3 py-2 text-right">Qty</th>
+                        <th className="px-3 py-2 text-right">Harga Satuan</th>
+                        <th className="px-3 py-2 text-right">Subtotal</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 print:divide-slate-200">
+                      {viewingBill.items.map((item, idx) => (
+                        <tr key={item.id} className="break-inside-avoid">
+                          <td className="px-3 py-2 text-center text-slate-500">{idx + 1}</td>
+                          <td className="px-3 py-2 font-medium text-slate-900">
+                            {item.description}
+                          </td>
+                          <td className="px-3 py-2 text-right tabular-nums whitespace-nowrap">
+                            {item.quantity} {item.unit}
+                          </td>
+                          <td className="px-3 py-2 text-right tabular-nums whitespace-nowrap">
+                            {formatRupiah(item.unit_cost)}
+                          </td>
+                          <td className="px-3 py-2 text-right font-semibold tabular-nums whitespace-nowrap">
+                            {formatRupiah(item.subtotal)}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+
+              <div className="space-y-1.5 border-t border-slate-200 pt-3">
                 <div className="flex justify-between">
                   <span className="text-slate-500">Subtotal</span>
                   <span className="tabular-nums font-medium">
@@ -2627,7 +2717,7 @@ export function PayablesManager({
                 </div>
                 <div className="flex justify-between">
                   <span className="text-slate-500">Diskon / Retur / DP / Cicilan</span>
-                  <span className="tabular-nums text-red-600">
+                  <span className="tabular-nums text-red-600 print:text-slate-900">
                     -
                     {formatRupiah(
                       viewingBill.discount_amount +
@@ -2651,49 +2741,177 @@ export function PayablesManager({
                     +{formatRupiah(viewingBill.stamp_duty + viewingBill.extra_cost)}
                   </span>
                 </div>
-                <div className="flex justify-between border-t border-slate-200 pt-2 font-bold text-sm">
+                <div className="flex justify-between border-t-2 border-slate-800 pt-2 font-bold text-sm">
                   <span>Total Hutang A/P</span>
-                  <span className="tabular-nums text-emerald-700">
+                  <span className="tabular-nums text-emerald-700 print:text-slate-900">
                     {formatRupiah(viewingBill.total_ap_amount)}
                   </span>
                 </div>
-                <div className="flex justify-between font-semibold text-slate-700">
+                <div className="flex justify-between text-slate-600">
+                  <span>Sudah Dibayarkan</span>
+                  <span className="tabular-nums">{formatRupiah(viewingBill.paid_amount)}</span>
+                </div>
+                <div className="flex justify-between font-bold text-slate-900">
                   <span>Sisa Hutang</span>
                   <span className="tabular-nums">{formatRupiah(viewingBill.remaining_amount)}</span>
                 </div>
               </div>
+
+              {viewingBill.notes && (
+                <p className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-slate-700 print:bg-white">
+                  <strong>Catatan:</strong> {viewingBill.notes}
+                </p>
+              )}
+
+              <PrintDocumentFooter store={store} />
             </div>
           </div>
         </div>
       )}
 
-      {/* Modal Detail Pembayaran & Riwayat Approval */}
+      {/* Modal Detail Pembayaran & Riwayat Approval (Printable A4) */}
       {viewingPayment && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 print:hidden">
-          <div className="w-full max-w-xl rounded-2xl bg-white shadow-xl border border-slate-200 overflow-hidden">
-            <div className="flex items-center justify-between border-b border-slate-100 bg-slate-50 px-5 py-3.5">
-              <div>
-                <h3 className="text-sm font-bold text-slate-900">
-                  Riwayat Approval — {viewingPayment.payment_number}
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 print:static print:bg-white print:p-0">
+          <div className="w-full max-w-2xl rounded-2xl bg-white shadow-xl border border-slate-200 overflow-hidden print:max-w-none print:rounded-none print:border-0 print:shadow-none">
+            <div className="flex items-center justify-between gap-2 border-b border-slate-100 bg-slate-50 px-5 py-3.5 print:hidden">
+              <div className="min-w-0">
+                <h3 className="text-sm font-bold text-slate-900 truncate">
+                  Bukti Pembayaran &amp; Approval — {viewingPayment.payment_number}
                 </h3>
                 <p className="text-xs text-slate-500">
                   {viewingPayment.supplier_name} · {formatRupiah(viewingPayment.total_paid)}
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => setViewingPayment(null)}
-                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100"
-              >
-                <X className="h-4 w-4" />
-              </button>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 hover:bg-emerald-100"
+                >
+                  <Printer className="h-3.5 w-3.5" />
+                  Cetak Bukti A4
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setViewingPayment(null)}
+                  className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100"
+                  aria-label="Tutup bukti pembayaran A/P"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
             </div>
-            <div className="p-5 space-y-4 text-xs">
-              <div className="space-y-2.5">
+
+            <div
+              id="printable-ap-payment-detail"
+              data-print-modal="a4"
+              className="p-5 space-y-4 text-xs max-h-[78vh] overflow-y-auto print:p-0 print:max-h-none print:overflow-visible"
+            >
+              <PrintDocumentHeader title="Bukti Pembayaran Hutang Supplier (A/P)" store={store}>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p>
+                    No. Pembayaran:{' '}
+                    <strong className="font-mono">{viewingPayment.payment_number}</strong> &middot;
+                    Tanggal:{' '}
+                    <strong>{formatDateID(`${viewingPayment.payment_date}T00:00:00+07:00`)}</strong>
+                  </p>
+                  <p>
+                    Status: <strong className="uppercase">{viewingPayment.approval_status}</strong>
+                  </p>
+                </div>
+              </PrintDocumentHeader>
+
+              {/* Metadata Pembayaran */}
+              <div className="grid grid-cols-2 gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 print:bg-white print:border-slate-300">
+                <div>
+                  <span className="text-slate-500">Supplier Penerima:</span>
+                  <p className="font-bold text-slate-900">{viewingPayment.supplier_name}</p>
+                  {(viewingPayment.target_bank_name || viewingPayment.target_account_number) && (
+                    <p className="text-slate-600 mt-0.5">
+                      {[
+                        viewingPayment.target_bank_name,
+                        viewingPayment.target_account_number,
+                        viewingPayment.target_account_holder,
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </p>
+                  )}
+                </div>
+                <div className="text-right">
+                  <span className="text-slate-500">Akun Pembayar &amp; Metode:</span>
+                  <p className="font-semibold text-slate-900">{viewingPayment.account_label}</p>
+                  <p className="text-slate-600 uppercase mt-0.5">
+                    {viewingPayment.payment_type}
+                    {viewingPayment.giro_or_transfer_no
+                      ? ` · ${viewingPayment.giro_or_transfer_no}`
+                      : ''}
+                  </p>
+                </div>
+              </div>
+
+              {/* Alokasi Tagihan A/P */}
+              {viewingPayment.allocations && viewingPayment.allocations.length > 0 && (
+                <div className="overflow-x-auto print:overflow-visible rounded-xl border border-slate-200 print:border-slate-300">
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 print:bg-slate-100 print:border-slate-300 print:text-slate-900">
+                        <th className="px-3 py-2">No. A/P &amp; Invoice</th>
+                        <th className="px-3 py-2">Jatuh Tempo</th>
+                        <th className="px-3 py-2 text-right">Potongan</th>
+                        <th className="px-3 py-2 text-right">Dibayar</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 print:divide-slate-200 tabular-nums">
+                      {viewingPayment.allocations.map((al) => (
+                        <tr key={al.ap_bill_id} className="break-inside-avoid">
+                          <td className="px-3 py-2 font-mono font-semibold text-slate-900">
+                            {al.ap_number} ({al.invoice_number})
+                          </td>
+                          <td className="px-3 py-2 text-slate-600 whitespace-nowrap">
+                            {formatDateShortID(al.due_date)}
+                          </td>
+                          <td className="px-3 py-2 text-right text-slate-600 whitespace-nowrap">
+                            {formatRupiah(al.deduction_amount)}
+                          </td>
+                          <td className="px-3 py-2 text-right font-bold text-slate-900 whitespace-nowrap">
+                            {formatRupiah(al.paid_amount)}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                    <tfoot>
+                      <tr className="border-t-2 border-slate-800 bg-slate-50 font-bold text-slate-900">
+                        <td colSpan={2} className="px-3 py-2 text-right uppercase">
+                          Total Pembayaran
+                        </td>
+                        <td className="px-3 py-2 text-right tabular-nums whitespace-nowrap">
+                          {formatRupiah(viewingPayment.total_deduction)}
+                        </td>
+                        <td className="px-3 py-2 text-right text-sm tabular-nums whitespace-nowrap">
+                          {formatRupiah(viewingPayment.total_paid)}
+                        </td>
+                      </tr>
+                    </tfoot>
+                  </table>
+                </div>
+              )}
+
+              {viewingPayment.notes && (
+                <p className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-slate-700 print:bg-white">
+                  <strong>Catatan:</strong> {viewingPayment.notes}
+                </p>
+              )}
+
+              {/* Riwayat Approval */}
+              <div className="space-y-2">
+                <p className="text-[11px] font-bold uppercase tracking-wide text-slate-500 print:text-slate-800">
+                  Jejak Approval Pembayaran
+                </p>
                 {viewingPayment.approval_history.map((step, idx) => (
                   <div
                     key={idx}
-                    className="flex items-start gap-3 rounded-xl border border-slate-100 bg-slate-50/70 p-3"
+                    className="flex items-start gap-3 rounded-xl border border-slate-100 bg-slate-50/70 p-3 print:border-slate-300 print:bg-white break-inside-avoid"
                   >
                     <span
                       className={`mt-0.5 h-2.5 w-2.5 rounded-full shrink-0 ${
@@ -2718,8 +2936,24 @@ export function PayablesManager({
                 ))}
               </div>
 
+              {/* Blok Tanda Tangan (Cetak) */}
+              <div className="hidden print:grid grid-cols-2 gap-8 pt-6 text-center text-xs text-slate-700 break-inside-avoid">
+                <div>
+                  <p className="mb-14">Dibayarkan Oleh (Keuangan),</p>
+                  <p className="border-t border-slate-400 pt-1 font-semibold text-slate-900 max-w-[200px] mx-auto">
+                    {store.name}
+                  </p>
+                </div>
+                <div>
+                  <p className="mb-14">Diterima Oleh (Supplier),</p>
+                  <p className="border-t border-slate-400 pt-1 font-semibold text-slate-900 max-w-[200px] mx-auto">
+                    {viewingPayment.supplier_name}
+                  </p>
+                </div>
+              </div>
+
               {viewingPayment.approval_status === 'pending' && (
-                <div className="flex justify-end pt-2 border-t border-slate-100">
+                <div className="flex justify-end pt-2 border-t border-slate-100 print:hidden">
                   <button
                     type="button"
                     disabled={saving}
@@ -2731,6 +2965,8 @@ export function PayablesManager({
                   </button>
                 </div>
               )}
+
+              <PrintDocumentFooter store={store} />
             </div>
           </div>
         </div>

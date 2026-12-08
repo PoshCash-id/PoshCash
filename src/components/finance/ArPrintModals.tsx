@@ -2,6 +2,7 @@
 
 import { Printer, X } from 'lucide-react';
 import { formatDateID, formatDateShortID, formatRupiah, terbilangRupiah } from '@/lib/format';
+import { PrintDocumentFooter } from '@/components/print/PrintDocumentFooter';
 import type { Store } from '@/types/database';
 import type { ArInvoice, ArPayment } from '@/types/enterprise';
 
@@ -62,7 +63,11 @@ export function ArKwitansiModal({ store, payment, invoice, onClose }: KwitansiMo
         </div>
 
         {/* Printable Kwitansi Content */}
-        <div id="printable-kwitansi" className="p-6 sm:p-8 bg-white text-slate-900">
+        <div
+          id="printable-kwitansi"
+          data-print-modal="a4"
+          className="p-6 sm:p-8 bg-white text-slate-900 print:p-0"
+        >
           <div className="rounded-xl border-2 border-slate-800 p-6 space-y-5">
             {/* Kop Toko */}
             <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3 border-b-2 border-slate-800 pb-4">
@@ -162,6 +167,7 @@ export function ArKwitansiModal({ store, payment, invoice, onClose }: KwitansiMo
               </div>
             </div>
           </div>
+          <PrintDocumentFooter store={store} />
         </div>
       </div>
     </div>
@@ -209,7 +215,11 @@ export function ArInvoiceRecapModal({ store, invoice, onClose }: ArRecapModalPro
         </div>
 
         {/* Printable Recap Content */}
-        <div id="printable-ar-recap" className="p-6 sm:p-8 bg-white text-slate-900 space-y-5">
+        <div
+          id="printable-ar-recap"
+          data-print-modal="a4"
+          className="p-6 sm:p-8 bg-white text-slate-900 space-y-5 print:p-0"
+        >
           {/* Kop */}
           <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3 border-b-2 border-slate-800 pb-4">
             <div>
@@ -351,7 +361,7 @@ export function ArInvoiceRecapModal({ store, invoice, onClose }: ArRecapModalPro
           </div>
 
           {/* Tanda Tangan */}
-          <div className="pt-6 grid grid-cols-2 gap-8 text-center text-xs">
+          <div className="pt-6 grid grid-cols-2 gap-8 text-center text-xs break-inside-avoid">
             <div>
               <p className="text-slate-600 mb-14">Diterima Oleh (Penjamin / Pelanggan),</p>
               <p className="border-t border-slate-400 pt-1 font-semibold max-w-[220px] mx-auto">
@@ -368,6 +378,8 @@ export function ArInvoiceRecapModal({ store, invoice, onClose }: ArRecapModalPro
               </p>
             </div>
           </div>
+
+          <PrintDocumentFooter store={store} />
         </div>
       </div>
     </div>

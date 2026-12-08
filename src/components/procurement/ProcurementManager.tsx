@@ -20,7 +20,9 @@ import {
   Database,
   ExternalLink,
 } from 'lucide-react';
-import { formatDateShortID, formatDateTimeWIB, formatRupiah } from '@/lib/format';
+import { formatDateID, formatDateShortID, formatDateTimeWIB, formatRupiah } from '@/lib/format';
+import { PrintDocumentHeader } from '@/components/print/PrintDocumentHeader';
+import { PrintDocumentFooter } from '@/components/print/PrintDocumentFooter';
 import { getBusinessProfile } from '@/lib/business-profile';
 import { downloadStandardExcel } from '@/lib/excel-client';
 import {
@@ -1072,6 +1074,14 @@ export function ProcurementManager({
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
+            onClick={() => window.print()}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+          >
+            <Printer className="h-3.5 w-3.5 text-emerald-600" />
+            Cetak Rekap A4
+          </button>
+          <button
+            type="button"
             disabled={exporting}
             onClick={() => void handleExportExcel()}
             className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs font-semibold text-emerald-700 hover:bg-emerald-100 disabled:opacity-50"
@@ -1165,8 +1175,8 @@ export function ProcurementManager({
       {/* STAGE 1: PURCHASE REQUEST (PR)                                      */}
       {/* =================================================================== */}
       {activeTab === 'pr' && (
-        <div className="space-y-4 print:hidden">
-          <div className="flex items-center justify-between">
+        <div className="space-y-4">
+          <div className="flex items-center justify-between print:hidden">
             <h2 className="text-base font-bold text-slate-900">
               1. Daftar Permintaan Pembelian (Purchase Request)
             </h2>
@@ -1183,7 +1193,7 @@ export function ProcurementManager({
           {showPrForm && (
             <form
               onSubmit={handleCreatePr}
-              className="rounded-2xl border border-emerald-200 bg-white p-5 shadow-xs space-y-4"
+              className="rounded-2xl border border-emerald-200 bg-white p-5 shadow-xs space-y-4 print:hidden"
             >
               <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
                 <h3 className="text-sm font-bold text-slate-900">Form Purchase Request (PR) Baru</h3>
@@ -1412,115 +1422,134 @@ export function ProcurementManager({
             </form>
           )}
 
-          {/* PR Table */}
-          <div className="rounded-2xl border border-slate-200 bg-white shadow-2xs overflow-hidden">
-            {requests.length === 0 ? (
-              <div className="p-10 text-center text-xs text-slate-500">
-                Belum ada Purchase Request. Klik &ldquo;Buat Purchase Request&rdquo; untuk memulai
-                siklus pengadaan hulu.
-              </div>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse text-xs">
-                  <thead>
-                    <tr className="border-b border-slate-100 bg-slate-50/80 text-slate-600">
-                      <th className="px-4 py-3">No. PR &amp; Tgl</th>
-                      <th className="px-3 py-3">Unit Peminta</th>
-                      <th className="px-3 py-3">Ringkasan Item</th>
-                      <th className="px-3 py-3 text-right">Estimasi</th>
-                      <th className="px-3 py-3 text-center">Status</th>
-                      <th className="px-4 py-3 text-right">Aksi Lanjutan</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {requests.map((pr) => (
-                      <tr key={pr.id} className="hover:bg-slate-50/60">
-                        <td className="px-4 py-3 whitespace-nowrap">
-                          <p className="font-mono font-bold text-slate-900">{pr.pr_number}</p>
-                          <p className="text-[11px] text-slate-500">
-                            {formatDateShortID(pr.pr_date)}
-                          </p>
-                        </td>
-                        <td className="px-3 py-3">
-                          <p className="font-semibold text-slate-900">{pr.requester_unit}</p>
-                          <p className="text-[11px] text-slate-500 capitalize">
-                            Prioritas: {pr.priority} · {pr.created_by_email}
-                          </p>
-                        </td>
-                        <td className="px-3 py-3 text-slate-700">
-                          {pr.items.slice(0, 2).map((it) => (
-                            <p key={it.id}>
-                              • {it.name} ({it.qty_requested} {it.unit})
+          {/* PR Table (Printable) */}
+          <div id="printable-procurement-report" className="space-y-4">
+            <PrintDocumentHeader title="Rekap Permintaan Pembelian (Purchase Request)" store={store}>
+              <p>
+                Per Tanggal: <strong>{formatDateID(`${todayIso}T00:00:00+07:00`)}</strong> &middot;
+                Total Dokumen: <strong>{requests.length} PR</strong>
+              </p>
+            </PrintDocumentHeader>
+
+            <div className="rounded-2xl border border-slate-200 bg-white shadow-2xs overflow-hidden print:rounded-lg print:border-slate-300 print:shadow-none">
+              {requests.length === 0 ? (
+                <div className="p-10 text-center text-xs text-slate-500">
+                  Belum ada Purchase Request. Klik &ldquo;Buat Purchase Request&rdquo; untuk memulai
+                  siklus pengadaan hulu.
+                </div>
+              ) : (
+                <div className="overflow-x-auto print:overflow-visible">
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr className="border-b border-slate-100 bg-slate-50/80 text-slate-600 print:border-slate-300 print:bg-slate-100 print:text-slate-900">
+                        <th className="px-4 py-3">No. PR &amp; Tgl</th>
+                        <th className="px-3 py-3">Unit Peminta</th>
+                        <th className="px-3 py-3">Ringkasan Item</th>
+                        <th className="px-3 py-3 text-right">Estimasi</th>
+                        <th className="px-3 py-3 text-center">Status</th>
+                        <th className="px-4 py-3 text-right print:hidden">Aksi Lanjutan</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 print:divide-slate-200">
+                      {requests.map((pr) => (
+                        <tr key={pr.id} className="hover:bg-slate-50/60 break-inside-avoid">
+                          <td className="px-4 py-3 whitespace-nowrap">
+                            <p className="font-mono font-bold text-slate-900">{pr.pr_number}</p>
+                            <p className="text-[11px] text-slate-500">
+                              {formatDateShortID(pr.pr_date)}
                             </p>
-                          ))}
-                          {pr.items.length > 2 && (
-                            <p className="text-[11px] text-slate-400">
-                              +{pr.items.length - 2} item lainnya
+                          </td>
+                          <td className="px-3 py-3">
+                            <p className="font-semibold text-slate-900">{pr.requester_unit}</p>
+                            <p className="text-[11px] text-slate-500 capitalize">
+                              Prioritas: {pr.priority} · {pr.created_by_email}
                             </p>
-                          )}
-                        </td>
-                        <td className="px-3 py-3 text-right font-semibold tabular-nums whitespace-nowrap">
-                          {formatRupiah(pr.estimated_total)}
-                        </td>
-                        <td className="px-3 py-3 text-center">
-                          <span
-                            className={`inline-flex rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase ${
-                              pr.status === 'converted_po'
-                                ? 'bg-blue-100 text-blue-800'
-                                : pr.status === 'approved'
-                                  ? 'bg-emerald-100 text-emerald-800'
-                                  : pr.status === 'rejected'
-                                    ? 'bg-red-100 text-red-700'
-                                    : 'bg-amber-100 text-amber-800'
-                            }`}
-                          >
-                            {pr.status === 'converted_po'
-                              ? `PO: ${pr.po_number}`
-                              : pr.status === 'approved'
-                                ? 'Disetujui'
-                                : pr.status === 'rejected'
-                                  ? 'Ditolak'
-                                  : 'Menunggu Approval'}
-                          </span>
-                        </td>
-                        <td className="px-4 py-3">
-                          <div className="flex items-center justify-end gap-1.5">
-                            {isOwner && pr.status === 'pending_approval' && (
-                              <>
-                                <button
-                                  type="button"
-                                  onClick={() => void handleUpdatePrStatus(pr, 'approved')}
-                                  className="rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-emerald-700"
-                                >
-                                  Setujui
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => void handleUpdatePrStatus(pr, 'rejected')}
-                                  className="rounded-lg border border-red-200 px-2 py-1 text-[11px] font-semibold text-red-600 hover:bg-red-50"
-                                >
-                                  Tolak
-                                </button>
-                              </>
+                          </td>
+                          <td className="px-3 py-3 text-slate-700">
+                            {pr.items.slice(0, 2).map((it) => (
+                              <p key={it.id}>
+                                • {it.name} ({it.qty_requested} {it.unit})
+                              </p>
+                            ))}
+                            {pr.items.length > 2 && (
+                              <p className="text-[11px] text-slate-400">
+                                +{pr.items.length - 2} item lainnya
+                              </p>
                             )}
-                            {isOwner && pr.status === 'approved' && (
+                          </td>
+                          <td className="px-3 py-3 text-right font-semibold tabular-nums whitespace-nowrap">
+                            {formatRupiah(pr.estimated_total)}
+                          </td>
+                          <td className="px-3 py-3 text-center">
+                            <span
+                              className={`inline-flex rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase ${
+                                pr.status === 'converted_po'
+                                  ? 'bg-blue-100 text-blue-800'
+                                  : pr.status === 'approved'
+                                    ? 'bg-emerald-100 text-emerald-800'
+                                    : pr.status === 'rejected'
+                                      ? 'bg-red-100 text-red-700'
+                                      : 'bg-amber-100 text-amber-800'
+                              }`}
+                            >
+                              {pr.status === 'converted_po'
+                                ? `PO: ${pr.po_number}`
+                                : pr.status === 'approved'
+                                  ? 'Disetujui'
+                                  : pr.status === 'rejected'
+                                    ? 'Ditolak'
+                                    : 'Menunggu Approval'}
+                            </span>
+                          </td>
+                          <td className="px-4 py-3 print:hidden">
+                            <div className="flex items-center justify-end gap-1.5">
                               <button
                                 type="button"
-                                onClick={() => startPoFromPr(pr)}
-                                className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-emerald-700"
+                                onClick={() => setPrintPayload({ kind: 'pr', doc: pr })}
+                                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50"
                               >
-                                Konversi ke PO
-                                <ArrowRight className="h-3 w-3" />
+                                <Printer className="h-3 w-3" />
+                                Cetak PR
                               </button>
-                            )}
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
+                              {isOwner && pr.status === 'pending_approval' && (
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() => void handleUpdatePrStatus(pr, 'approved')}
+                                    className="rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-emerald-700"
+                                  >
+                                    Setujui
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => void handleUpdatePrStatus(pr, 'rejected')}
+                                    className="rounded-lg border border-red-200 px-2 py-1 text-[11px] font-semibold text-red-600 hover:bg-red-50"
+                                  >
+                                    Tolak
+                                  </button>
+                                </>
+                              )}
+                              {isOwner && pr.status === 'approved' && (
+                                <button
+                                  type="button"
+                                  onClick={() => startPoFromPr(pr)}
+                                  className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-emerald-700"
+                                >
+                                  Konversi ke PO
+                                  <ArrowRight className="h-3 w-3" />
+                                </button>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+
+            <PrintDocumentFooter store={store} printedBy={userEmail} />
           </div>
         </div>
       )}
@@ -1529,8 +1558,8 @@ export function ProcurementManager({
       {/* STAGE 2: PURCHASE ORDER (PO / SP KE SUPPLIER) — OWNER ONLY          */}
       {/* =================================================================== */}
       {activeTab === 'po' && isOwner && (
-        <div className="space-y-4 print:hidden">
-          <div className="flex items-center justify-between">
+        <div className="space-y-4">
+          <div className="flex items-center justify-between print:hidden">
             <h2 className="text-base font-bold text-slate-900">
               2. Purchase Order (Pesanan / SP ke Supplier)
             </h2>
@@ -1547,7 +1576,7 @@ export function ProcurementManager({
           {showPoForm && (
             <form
               onSubmit={handleCreatePo}
-              className="rounded-2xl border border-emerald-200 bg-white p-5 shadow-xs space-y-4"
+              className="rounded-2xl border border-emerald-200 bg-white p-5 shadow-xs space-y-4 print:hidden"
             >
               <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
                 <div>
@@ -1807,95 +1836,106 @@ export function ProcurementManager({
             </form>
           )}
 
-          {/* PO Table */}
-          <div className="rounded-2xl border border-slate-200 bg-white shadow-2xs overflow-hidden">
-            {orders.length === 0 ? (
-              <div className="p-10 text-center text-xs text-slate-500">
-                Belum ada Purchase Order. Konversi dari PR yang disetujui atau buat PO baru.
-              </div>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse text-xs">
-                  <thead>
-                    <tr className="border-b border-slate-100 bg-slate-50/80 text-slate-600">
-                      <th className="px-4 py-3">No. PO &amp; Tgl</th>
-                      <th className="px-3 py-3">Supplier &amp; Ref PR</th>
-                      <th className="px-3 py-3">Termin</th>
-                      <th className="px-3 py-3 text-right">Total PO</th>
-                      <th className="px-3 py-3 text-center">Status</th>
-                      <th className="px-4 py-3 text-right">Aksi</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {orders.map((po) => (
-                      <tr key={po.id} className="hover:bg-slate-50/60">
-                        <td className="px-4 py-3 whitespace-nowrap">
-                          <p className="font-mono font-bold text-slate-900">{po.po_number}</p>
-                          <p className="text-[11px] text-slate-500">
-                            {formatDateShortID(po.po_date)}
-                          </p>
-                        </td>
-                        <td className="px-3 py-3">
-                          <p className="font-semibold text-slate-900">{po.supplier_name}</p>
-                          <p className="text-[11px] text-slate-500 font-mono">
-                            {po.pr_number ? `Ref: ${po.pr_number}` : `${po.items.length} item`}
-                          </p>
-                        </td>
-                        <td className="px-3 py-3 text-slate-700">{po.payment_terms}</td>
-                        <td className="px-3 py-3 text-right font-bold tabular-nums whitespace-nowrap">
-                          {formatRupiah(po.total_amount)}
-                        </td>
-                        <td className="px-3 py-3 text-center">
-                          <span
-                            className={`inline-flex rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase ${
-                              po.status === 'received'
-                                ? 'bg-emerald-100 text-emerald-800'
-                                : po.status === 'partial_received'
-                                  ? 'bg-amber-100 text-amber-800'
-                                  : po.status === 'cancelled'
-                                    ? 'bg-slate-100 text-slate-500'
-                                    : 'bg-blue-100 text-blue-800'
-                            }`}
-                          >
-                            {po.status === 'received'
-                              ? 'Sudah Diterima (GRN)'
-                              : po.status === 'partial_received'
-                                ? 'Diterima Sebagian'
-                                : po.status === 'cancelled'
-                                  ? 'Dibatalkan'
-                                  : 'Dikirim ke Supplier'}
-                          </span>
-                        </td>
-                        <td className="px-4 py-3">
-                          <div className="flex items-center justify-end gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() => setPrintPayload({ kind: 'po', doc: po })}
-                              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50"
+          {/* PO Table (Printable) */}
+          <div id="printable-procurement-report" className="space-y-4">
+            <PrintDocumentHeader title="Rekap Purchase Order (PO / Surat Pesanan)" store={store}>
+              <p>
+                Per Tanggal: <strong>{formatDateID(`${todayIso}T00:00:00+07:00`)}</strong> &middot;
+                Total Dokumen: <strong>{orders.length} PO</strong>
+              </p>
+            </PrintDocumentHeader>
+
+            <div className="rounded-2xl border border-slate-200 bg-white shadow-2xs overflow-hidden print:rounded-lg print:border-slate-300 print:shadow-none">
+              {orders.length === 0 ? (
+                <div className="p-10 text-center text-xs text-slate-500">
+                  Belum ada Purchase Order. Konversi dari PR yang disetujui atau buat PO baru.
+                </div>
+              ) : (
+                <div className="overflow-x-auto print:overflow-visible">
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr className="border-b border-slate-100 bg-slate-50/80 text-slate-600 print:border-slate-300 print:bg-slate-100 print:text-slate-900">
+                        <th className="px-4 py-3">No. PO &amp; Tgl</th>
+                        <th className="px-3 py-3">Supplier &amp; Ref PR</th>
+                        <th className="px-3 py-3">Termin</th>
+                        <th className="px-3 py-3 text-right">Total PO</th>
+                        <th className="px-3 py-3 text-center">Status</th>
+                        <th className="px-4 py-3 text-right print:hidden">Aksi</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 print:divide-slate-200">
+                      {orders.map((po) => (
+                        <tr key={po.id} className="hover:bg-slate-50/60 break-inside-avoid">
+                          <td className="px-4 py-3 whitespace-nowrap">
+                            <p className="font-mono font-bold text-slate-900">{po.po_number}</p>
+                            <p className="text-[11px] text-slate-500">
+                              {formatDateShortID(po.po_date)}
+                            </p>
+                          </td>
+                          <td className="px-3 py-3">
+                            <p className="font-semibold text-slate-900">{po.supplier_name}</p>
+                            <p className="text-[11px] text-slate-500 font-mono">
+                              {po.pr_number ? `Ref: ${po.pr_number}` : `${po.items.length} item`}
+                            </p>
+                          </td>
+                          <td className="px-3 py-3 text-slate-700">{po.payment_terms}</td>
+                          <td className="px-3 py-3 text-right font-bold tabular-nums whitespace-nowrap">
+                            {formatRupiah(po.total_amount)}
+                          </td>
+                          <td className="px-3 py-3 text-center">
+                            <span
+                              className={`inline-flex rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase ${
+                                po.status === 'received'
+                                  ? 'bg-emerald-100 text-emerald-800'
+                                  : po.status === 'partial_received'
+                                    ? 'bg-amber-100 text-amber-800'
+                                    : po.status === 'cancelled'
+                                      ? 'bg-slate-100 text-slate-500'
+                                      : 'bg-blue-100 text-blue-800'
+                              }`}
                             >
-                              <Printer className="h-3 w-3" />
-                              Cetak SP
-                            </button>
-                            {po.status !== 'received' && po.status !== 'cancelled' && (
+                              {po.status === 'received'
+                                ? 'Sudah Diterima (GRN)'
+                                : po.status === 'partial_received'
+                                  ? 'Diterima Sebagian'
+                                  : po.status === 'cancelled'
+                                    ? 'Dibatalkan'
+                                    : 'Dikirim ke Supplier'}
+                            </span>
+                          </td>
+                          <td className="px-4 py-3 print:hidden">
+                            <div className="flex items-center justify-end gap-1.5">
                               <button
                                 type="button"
-                                onClick={() => startGrnFromPo(po)}
-                                className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-emerald-700"
+                                onClick={() => setPrintPayload({ kind: 'po', doc: po })}
+                                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50"
                               >
-                                {po.status === 'partial_received'
-                                  ? 'Terima Sisa (GRN)'
-                                  : 'Terima Barang (GRN)'}
-                                <ArrowRight className="h-3 w-3" />
+                                <Printer className="h-3 w-3" />
+                                Cetak SP
                               </button>
-                            )}
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
+                              {po.status !== 'received' && po.status !== 'cancelled' && (
+                                <button
+                                  type="button"
+                                  onClick={() => startGrnFromPo(po)}
+                                  className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-emerald-700"
+                                >
+                                  {po.status === 'partial_received'
+                                    ? 'Terima Sisa (GRN)'
+                                    : 'Terima Barang (GRN)'}
+                                  <ArrowRight className="h-3 w-3" />
+                                </button>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+
+            <PrintDocumentFooter store={store} printedBy={userEmail} />
           </div>
         </div>
       )}
@@ -1904,8 +1944,8 @@ export function ProcurementManager({
       {/* STAGE 3: PENERIMAAN BARANG (GRN / DASAR HUTANG A/P) — OWNER ONLY    */}
       {/* =================================================================== */}
       {activeTab === 'grn' && isOwner && (
-        <div className="space-y-4 print:hidden">
-          <div className="flex items-center justify-between">
+        <div className="space-y-4">
+          <div className="flex items-center justify-between print:hidden">
             <h2 className="text-base font-bold text-slate-900">
               3. Penerimaan Barang (GRN — Dasar Hutang A/P)
             </h2>
@@ -1922,7 +1962,7 @@ export function ProcurementManager({
           {showGrnForm && (
             <form
               onSubmit={handleCreateGrn}
-              className="rounded-2xl border border-emerald-200 bg-white p-5 shadow-xs space-y-4"
+              className="rounded-2xl border border-emerald-200 bg-white p-5 shadow-xs space-y-4 print:hidden"
             >
               <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
                 <div>
@@ -2197,94 +2237,105 @@ export function ProcurementManager({
             </form>
           )}
 
-          {/* GRN Table */}
-          <div className="rounded-2xl border border-slate-200 bg-white shadow-2xs overflow-hidden">
-            {receipts.length === 0 ? (
-              <div className="p-10 text-center text-xs text-slate-500">
-                Belum ada Penerimaan Barang (GRN). Proses penerimaan dari PO agar otomatis menjadi
-                dasar Hutang A/P dan Distribusi Barang.
-              </div>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse text-xs">
-                  <thead>
-                    <tr className="border-b border-slate-100 bg-slate-50/80 text-slate-600">
-                      <th className="px-4 py-3">No. GRN &amp; Tgl</th>
-                      <th className="px-3 py-3">Supplier &amp; Ref PO</th>
-                      <th className="px-3 py-3">Surat Jalan / Invoice</th>
-                      <th className="px-3 py-3 text-right">Total Nilai</th>
-                      <th className="px-3 py-3 text-center">Status A/P</th>
-                      <th className="px-4 py-3 text-right">Aksi Terintegrasi</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {receipts.map((grn) => (
-                      <tr key={grn.id} className="hover:bg-slate-50/60">
-                        <td className="px-4 py-3 whitespace-nowrap">
-                          <p className="font-mono font-bold text-slate-900">{grn.grn_number}</p>
-                          <p className="text-[11px] text-slate-500">
-                            {formatDateShortID(grn.receipt_date)} · {grn.warehouse_name}
-                          </p>
-                        </td>
-                        <td className="px-3 py-3">
-                          <p className="font-semibold text-slate-900">{grn.supplier_name}</p>
-                          <p className="text-[11px] text-slate-500 font-mono">
-                            {grn.po_number ? `PO: ${grn.po_number}` : '-'}
-                          </p>
-                        </td>
-                        <td className="px-3 py-3 text-[11px] text-slate-600">
-                          <p>SJ: {grn.delivery_note_no || '-'}</p>
-                          <p>Inv: {grn.supplier_invoice_no || '-'}</p>
-                        </td>
-                        <td className="px-3 py-3 text-right font-bold tabular-nums whitespace-nowrap">
-                          {formatRupiah(grn.total_amount)}
-                        </td>
-                        <td className="px-3 py-3 text-center">
-                          {grn.status === 'billed_ap' ? (
-                            <span className="inline-flex rounded-full bg-emerald-100 px-2.5 py-0.5 text-[10px] font-bold text-emerald-800">
-                              A/P: {grn.ap_bill_number || 'Tercatat'}
-                            </span>
-                          ) : (
-                            <span className="inline-flex rounded-full bg-amber-100 px-2.5 py-0.5 text-[10px] font-bold text-amber-800">
-                              Siap Dibuat A/P
-                            </span>
-                          )}
-                        </td>
-                        <td className="px-4 py-3">
-                          <div className="flex items-center justify-end gap-1.5 flex-wrap">
-                            <button
-                              type="button"
-                              onClick={() => setPrintPayload({ kind: 'grn', doc: grn })}
-                              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50"
-                            >
-                              <Printer className="h-3 w-3" />
-                              GRN
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => startDistFromGrn(grn)}
-                              className="inline-flex items-center gap-1 rounded-lg border border-sky-200 bg-sky-50 px-2 py-1 text-[11px] font-semibold text-sky-700 hover:bg-sky-100"
-                            >
-                              <Truck className="h-3 w-3" />
-                              Distribusi
-                            </button>
-                            {grn.status !== 'billed_ap' && (
-                              <Link
-                                href={`/finance/payables?from_grn=${encodeURIComponent(grn.grn_number)}`}
-                                className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-emerald-700"
-                              >
-                                Buat Hutang A/P
-                                <ArrowRight className="h-3 w-3" />
-                              </Link>
-                            )}
-                          </div>
-                        </td>
+          {/* GRN Table (Printable) */}
+          <div id="printable-procurement-report" className="space-y-4">
+            <PrintDocumentHeader title="Rekap Penerimaan Barang (GRN)" store={store}>
+              <p>
+                Per Tanggal: <strong>{formatDateID(`${todayIso}T00:00:00+07:00`)}</strong> &middot;
+                Total Dokumen: <strong>{receipts.length} GRN</strong>
+              </p>
+            </PrintDocumentHeader>
+
+            <div className="rounded-2xl border border-slate-200 bg-white shadow-2xs overflow-hidden print:rounded-lg print:border-slate-300 print:shadow-none">
+              {receipts.length === 0 ? (
+                <div className="p-10 text-center text-xs text-slate-500">
+                  Belum ada Penerimaan Barang (GRN). Proses penerimaan dari PO agar otomatis menjadi
+                  dasar Hutang A/P dan Distribusi Barang.
+                </div>
+              ) : (
+                <div className="overflow-x-auto print:overflow-visible">
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr className="border-b border-slate-100 bg-slate-50/80 text-slate-600 print:border-slate-300 print:bg-slate-100 print:text-slate-900">
+                        <th className="px-4 py-3">No. GRN &amp; Tgl</th>
+                        <th className="px-3 py-3">Supplier &amp; Ref PO</th>
+                        <th className="px-3 py-3">Surat Jalan / Invoice</th>
+                        <th className="px-3 py-3 text-right">Total Nilai</th>
+                        <th className="px-3 py-3 text-center">Status A/P</th>
+                        <th className="px-4 py-3 text-right print:hidden">Aksi Terintegrasi</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 print:divide-slate-200">
+                      {receipts.map((grn) => (
+                        <tr key={grn.id} className="hover:bg-slate-50/60 break-inside-avoid">
+                          <td className="px-4 py-3 whitespace-nowrap">
+                            <p className="font-mono font-bold text-slate-900">{grn.grn_number}</p>
+                            <p className="text-[11px] text-slate-500">
+                              {formatDateShortID(grn.receipt_date)} · {grn.warehouse_name}
+                            </p>
+                          </td>
+                          <td className="px-3 py-3">
+                            <p className="font-semibold text-slate-900">{grn.supplier_name}</p>
+                            <p className="text-[11px] text-slate-500 font-mono">
+                              {grn.po_number ? `PO: ${grn.po_number}` : '-'}
+                            </p>
+                          </td>
+                          <td className="px-3 py-3 text-[11px] text-slate-600">
+                            <p>SJ: {grn.delivery_note_no || '-'}</p>
+                            <p>Inv: {grn.supplier_invoice_no || '-'}</p>
+                          </td>
+                          <td className="px-3 py-3 text-right font-bold tabular-nums whitespace-nowrap">
+                            {formatRupiah(grn.total_amount)}
+                          </td>
+                          <td className="px-3 py-3 text-center">
+                            {grn.status === 'billed_ap' ? (
+                              <span className="inline-flex rounded-full bg-emerald-100 px-2.5 py-0.5 text-[10px] font-bold text-emerald-800">
+                                A/P: {grn.ap_bill_number || 'Tercatat'}
+                              </span>
+                            ) : (
+                              <span className="inline-flex rounded-full bg-amber-100 px-2.5 py-0.5 text-[10px] font-bold text-amber-800">
+                                Siap Dibuat A/P
+                              </span>
+                            )}
+                          </td>
+                          <td className="px-4 py-3 print:hidden">
+                            <div className="flex items-center justify-end gap-1.5 flex-wrap">
+                              <button
+                                type="button"
+                                onClick={() => setPrintPayload({ kind: 'grn', doc: grn })}
+                                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50"
+                              >
+                                <Printer className="h-3 w-3" />
+                                GRN
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => startDistFromGrn(grn)}
+                                className="inline-flex items-center gap-1 rounded-lg border border-sky-200 bg-sky-50 px-2 py-1 text-[11px] font-semibold text-sky-700 hover:bg-sky-100"
+                              >
+                                <Truck className="h-3 w-3" />
+                                Distribusi
+                              </button>
+                              {grn.status !== 'billed_ap' && (
+                                <Link
+                                  href={`/finance/payables?from_grn=${encodeURIComponent(grn.grn_number)}`}
+                                  className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-emerald-700"
+                                >
+                                  Buat Hutang A/P
+                                  <ArrowRight className="h-3 w-3" />
+                                </Link>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+
+            <PrintDocumentFooter store={store} printedBy={userEmail} />
           </div>
         </div>
       )}
@@ -2293,8 +2344,8 @@ export function ProcurementManager({
       {/* STAGE 4: DISTRIBUSI BARANG (ANTAR GUDANG / UNIT + VERIFIKASI)       */}
       {/* =================================================================== */}
       {activeTab === 'dist' && (
-        <div className="space-y-4 print:hidden">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <div className="space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 print:hidden">
             <div>
               <h2 className="text-base font-bold text-slate-900">
                 4. Distribusi Barang (Pengiriman &amp; Verifikasi Antar Gudang / Unit)
@@ -2316,7 +2367,7 @@ export function ProcurementManager({
           {showDistForm && (
             <form
               onSubmit={handleCreateDist}
-              className="rounded-2xl border border-emerald-200 bg-white p-5 shadow-xs space-y-4"
+              className="rounded-2xl border border-emerald-200 bg-white p-5 shadow-xs space-y-4 print:hidden"
             >
               <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
                 <h3 className="text-sm font-bold text-slate-900">
@@ -2583,109 +2634,123 @@ export function ProcurementManager({
             </form>
           )}
 
-          {/* Distribution Table */}
-          <div className="rounded-2xl border border-slate-200 bg-white shadow-2xs overflow-hidden">
-            {distributions.length === 0 ? (
-              <div className="p-10 text-center text-xs text-slate-500">
-                Belum ada catatan Distribusi Barang antar gudang/unit.
-              </div>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse text-xs">
-                  <thead>
-                    <tr className="border-b border-slate-100 bg-slate-50/80 text-slate-600">
-                      <th className="px-4 py-3">No. Distribusi &amp; Tgl</th>
-                      <th className="px-3 py-3">Rute Gudang / Unit</th>
-                      <th className="px-3 py-3">Item (Dipesan vs Didistribusi)</th>
-                      <th className="px-3 py-3 text-right">Total Nominal</th>
-                      <th className="px-3 py-3 text-center">Verifikasi</th>
-                      <th className="px-4 py-3 text-right">Aksi</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {distributions.map((dist) => (
-                      <tr key={dist.id} className="hover:bg-slate-50/60">
-                        <td className="px-4 py-3 whitespace-nowrap">
-                          <p className="font-mono font-bold text-slate-900">{dist.dist_number}</p>
-                          <p className="text-[11px] text-slate-500">
-                            {formatDateShortID(dist.dist_date)}
-                          </p>
-                        </td>
-                        <td className="px-3 py-3">
-                          <p className="font-semibold text-slate-900">
-                            {dist.from_location} → {dist.to_location}
-                          </p>
-                          <p className="text-[11px] text-slate-500 font-mono">
-                            {[dist.grn_reference, dist.pr_reference].filter(Boolean).join(' · ') ||
-                              `Pengirim: ${dist.sent_by_email}`}
-                          </p>
-                        </td>
-                        <td className="px-3 py-3 space-y-0.5 text-slate-700">
-                          {dist.items.slice(0, 3).map((it) => (
-                            <p key={it.id}>
-                              • <strong>{it.name}</strong>: dipesan{' '}
-                              {it.qty_ordered ?? it.qty_requested} / didistribusi{' '}
-                              <span className="font-bold text-emerald-700">
-                                {it.qty_distributed ?? 0} {it.unit}
-                              </span>{' '}
-                              @ {formatRupiah(it.unit_price)}
+          {/* Distribution Table (Printable) */}
+          <div id="printable-procurement-report" className="space-y-4">
+            <PrintDocumentHeader
+              title="Rekap Distribusi Barang Antar Gudang / Unit"
+              store={store}
+            >
+              <p>
+                Per Tanggal: <strong>{formatDateID(`${todayIso}T00:00:00+07:00`)}</strong> &middot;
+                Total Dokumen: <strong>{distributions.length} Distribusi</strong>
+              </p>
+            </PrintDocumentHeader>
+
+            <div className="rounded-2xl border border-slate-200 bg-white shadow-2xs overflow-hidden print:rounded-lg print:border-slate-300 print:shadow-none">
+              {distributions.length === 0 ? (
+                <div className="p-10 text-center text-xs text-slate-500">
+                  Belum ada catatan Distribusi Barang antar gudang/unit.
+                </div>
+              ) : (
+                <div className="overflow-x-auto print:overflow-visible">
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr className="border-b border-slate-100 bg-slate-50/80 text-slate-600 print:border-slate-300 print:bg-slate-100 print:text-slate-900">
+                        <th className="px-4 py-3">No. Distribusi &amp; Tgl</th>
+                        <th className="px-3 py-3">Rute Gudang / Unit</th>
+                        <th className="px-3 py-3">Item (Dipesan vs Didistribusi)</th>
+                        <th className="px-3 py-3 text-right">Total Nominal</th>
+                        <th className="px-3 py-3 text-center">Verifikasi</th>
+                        <th className="px-4 py-3 text-right print:hidden">Aksi</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 print:divide-slate-200">
+                      {distributions.map((dist) => (
+                        <tr key={dist.id} className="hover:bg-slate-50/60 break-inside-avoid">
+                          <td className="px-4 py-3 whitespace-nowrap">
+                            <p className="font-mono font-bold text-slate-900">{dist.dist_number}</p>
+                            <p className="text-[11px] text-slate-500">
+                              {formatDateShortID(dist.dist_date)}
                             </p>
-                          ))}
-                          {dist.items.length > 3 && (
-                            <p className="text-[11px] text-slate-400">
-                              +{dist.items.length - 3} item lainnya
+                          </td>
+                          <td className="px-3 py-3">
+                            <p className="font-semibold text-slate-900">
+                              {dist.from_location} → {dist.to_location}
                             </p>
-                          )}
-                        </td>
-                        <td className="px-3 py-3 text-right font-bold tabular-nums whitespace-nowrap">
-                          {formatRupiah(dist.total_amount)}
-                        </td>
-                        <td className="px-3 py-3 text-center">
-                          {dist.status === 'verified' ? (
-                            <div>
-                              <span className="inline-flex rounded-full bg-emerald-100 px-2.5 py-0.5 text-[10px] font-bold text-emerald-800">
-                                Terverifikasi
-                              </span>
-                              <p className="mt-0.5 text-[10px] text-slate-500">
-                                {dist.verified_by_email}
-                                {dist.verified_at ? ` · ${formatDateTimeWIB(dist.verified_at)}` : ''}
+                            <p className="text-[11px] text-slate-500 font-mono">
+                              {[dist.grn_reference, dist.pr_reference].filter(Boolean).join(' · ') ||
+                                `Pengirim: ${dist.sent_by_email}`}
+                            </p>
+                          </td>
+                          <td className="px-3 py-3 space-y-0.5 text-slate-700">
+                            {dist.items.slice(0, 3).map((it) => (
+                              <p key={it.id}>
+                                • <strong>{it.name}</strong>: dipesan{' '}
+                                {it.qty_ordered ?? it.qty_requested} / didistribusi{' '}
+                                <span className="font-bold text-emerald-700 print:text-slate-900">
+                                  {it.qty_distributed ?? 0} {it.unit}
+                                </span>{' '}
+                                @ {formatRupiah(it.unit_price)}
                               </p>
-                            </div>
-                          ) : (
-                            <span className="inline-flex rounded-full bg-amber-100 px-2.5 py-0.5 text-[10px] font-bold text-amber-800">
-                              Menunggu Verifikasi
-                            </span>
-                          )}
-                        </td>
-                        <td className="px-4 py-3">
-                          <div className="flex items-center justify-end gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() => setPrintPayload({ kind: 'dist', doc: dist })}
-                              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50"
-                            >
-                              <Printer className="h-3 w-3" />
-                              Cetak
-                            </button>
-                            {dist.status === 'pending_verify' && (
+                            ))}
+                            {dist.items.length > 3 && (
+                              <p className="text-[11px] text-slate-400">
+                                +{dist.items.length - 3} item lainnya
+                              </p>
+                            )}
+                          </td>
+                          <td className="px-3 py-3 text-right font-bold tabular-nums whitespace-nowrap">
+                            {formatRupiah(dist.total_amount)}
+                          </td>
+                          <td className="px-3 py-3 text-center">
+                            {dist.status === 'verified' ? (
+                              <div>
+                                <span className="inline-flex rounded-full bg-emerald-100 px-2.5 py-0.5 text-[10px] font-bold text-emerald-800">
+                                  Terverifikasi
+                                </span>
+                                <p className="mt-0.5 text-[10px] text-slate-500">
+                                  {dist.verified_by_email}
+                                  {dist.verified_at ? ` · ${formatDateTimeWIB(dist.verified_at)}` : ''}
+                                </p>
+                              </div>
+                            ) : (
+                              <span className="inline-flex rounded-full bg-amber-100 px-2.5 py-0.5 text-[10px] font-bold text-amber-800">
+                                Menunggu Verifikasi
+                              </span>
+                            )}
+                          </td>
+                          <td className="px-4 py-3 print:hidden">
+                            <div className="flex items-center justify-end gap-1.5">
                               <button
                                 type="button"
-                                disabled={saving}
-                                onClick={() => void handleVerifyDistribution(dist)}
-                                className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-emerald-700"
+                                onClick={() => setPrintPayload({ kind: 'dist', doc: dist })}
+                                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50"
                               >
-                                <Check className="h-3 w-3" />
-                                Verifikasi
+                                <Printer className="h-3 w-3" />
+                                Cetak
                               </button>
-                            )}
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
+                              {dist.status === 'pending_verify' && (
+                                <button
+                                  type="button"
+                                  disabled={saving}
+                                  onClick={() => void handleVerifyDistribution(dist)}
+                                  className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-emerald-700"
+                                >
+                                  <Check className="h-3 w-3" />
+                                  Verifikasi
+                                </button>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+
+            <PrintDocumentFooter store={store} printedBy={userEmail} />
           </div>
         </div>
       )}

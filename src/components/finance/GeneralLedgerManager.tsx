@@ -205,14 +205,14 @@ export function GeneralLedgerManager({
           </div>
 
           {/* Ledger Table */}
-          <div className="rounded-2xl bg-white border border-slate-200 shadow-xs overflow-hidden">
-            <div className="border-b border-slate-100 px-5 py-3.5 flex items-center gap-2">
+          <div className="rounded-2xl bg-white border border-slate-200 shadow-xs overflow-hidden print:rounded-lg print:border-slate-300 print:shadow-none">
+            <div className="border-b border-slate-100 px-5 py-3.5 flex items-center gap-2 print:border-slate-300">
               <BookOpen className="h-4 w-4 text-emerald-600 print:hidden" />
               <h2 className="text-sm font-bold text-slate-900">
                 {report.account.code} — {report.account.name} ({report.entries.length} mutasi)
               </h2>
             </div>
-            <div className="overflow-x-auto">
+            <div className="overflow-x-auto print:overflow-visible">
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
                   <tr className="border-b border-slate-200 bg-slate-50 text-slate-600">

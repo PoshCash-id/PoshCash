@@ -174,7 +174,7 @@ export function CashFlowManager({
 
           {/* Rincian Kas Masuk & Kas Keluar */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 print:grid-cols-2">
-            <div className="rounded-2xl bg-white border border-slate-200 shadow-xs overflow-hidden flex flex-col justify-between">
+            <div className="rounded-2xl bg-white border border-slate-200 shadow-xs overflow-hidden flex flex-col justify-between break-inside-avoid print:rounded-lg print:border-slate-300 print:shadow-none">
               <div>
                 <div className="border-b border-slate-100 bg-emerald-50/50 px-5 py-3.5">
                   <h2 className="text-sm font-bold text-emerald-900 uppercase tracking-wide">
@@ -200,7 +200,7 @@ export function CashFlowManager({
               </div>
             </div>
 
-            <div className="rounded-2xl bg-white border border-slate-200 shadow-xs overflow-hidden flex flex-col justify-between">
+            <div className="rounded-2xl bg-white border border-slate-200 shadow-xs overflow-hidden flex flex-col justify-between break-inside-avoid print:rounded-lg print:border-slate-300 print:shadow-none">
               <div>
                 <div className="border-b border-slate-100 bg-red-50/50 px-5 py-3.5">
                   <h2 className="text-sm font-bold text-red-900 uppercase tracking-wide">

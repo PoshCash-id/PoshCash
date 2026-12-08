@@ -14,8 +14,11 @@ import {
   AlertCircle,
   Calendar,
   X,
+  Printer,
 } from 'lucide-react';
-import { formatDateTimeWIB, formatNumber, formatRupiah } from '@/lib/format';
+import { formatDateID, formatDateTimeWIB, formatNumber, formatRupiah } from '@/lib/format';
+import { PrintDocumentHeader } from '@/components/print/PrintDocumentHeader';
+import { PrintDocumentFooter } from '@/components/print/PrintDocumentFooter';
 import type { PaymentMethod, Store, StoreRole, Transaction } from '@/types/database';
 import { TransactionDetailModal } from './TransactionDetailModal';
 import { VoidTransactionModal } from './VoidTransactionModal';
@@ -203,10 +206,15 @@ export function TransactionsManager({
     void fetchTransactions(page);
   }
 
+  const displayedCompletedTotal = transactions.reduce(
+    (sum, trx) => (trx.status === 'voided' ? sum : sum + Number(trx.total_amount || 0)),
+    0
+  );
+
   return (
     <div className="space-y-5 animate-posh-in">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+      {/* Header (Non-Print) */}
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 print:hidden">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-900">Riwayat Transaksi</h1>
           <p className="text-sm text-slate-600 mt-0.5">
@@ -214,21 +222,31 @@ export function TransactionsManager({
             audit trail.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => void fetchTransactions(page)}
-          disabled={loading}
-          className="self-start sm:self-auto inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60"
-        >
-          <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
-          Segarkan
-        </button>
+        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+          <button
+            type="button"
+            onClick={() => window.print()}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+          >
+            <Printer className="h-3.5 w-3.5 text-emerald-600" />
+            Cetak Laporan A4
+          </button>
+          <button
+            type="button"
+            onClick={() => void fetchTransactions(page)}
+            disabled={loading}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
+            Segarkan
+          </button>
+        </div>
       </div>
 
-      {/* Feedback Banner */}
+      {/* Feedback Banner (Non-Print) */}
       {feedback && (
         <div
-          className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-sm ${
+          className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-sm print:hidden ${
             feedback.type === 'success'
               ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
               : 'border-red-200 bg-red-50 text-red-700'
@@ -252,46 +270,8 @@ export function TransactionsManager({
         </div>
       )}
 
-      {/* Summary Metric Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="rounded-2xl bg-white border border-slate-200/90 p-5 shadow-2xs">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-slate-500">
-              Total Penjualan Bersih (Tanpa Void)
-            </span>
-            <TrendingUp className="h-4 w-4 text-emerald-600" />
-          </div>
-          <p className="mt-2 text-2xl font-bold text-slate-900 tabular-nums">
-            {formatRupiah(summary.netSales)}
-          </p>
-          <p className="mt-1 text-xs text-slate-500">Sesuai filter aktif</p>
-        </div>
-
-        <div className="rounded-2xl bg-white border border-slate-200/90 p-5 shadow-2xs">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-slate-500">Transaksi Berhasil</span>
-            <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-          </div>
-          <p className="mt-2 text-2xl font-bold text-emerald-700 tabular-nums">
-            {formatNumber(summary.completedCount)}
-          </p>
-          <p className="mt-1 text-xs text-slate-500">Struk berstatus selesai</p>
-        </div>
-
-        <div className="rounded-2xl bg-white border border-slate-200/90 p-5 shadow-2xs">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-slate-500">Transaksi Void</span>
-            <Ban className="h-4 w-4 text-red-500" />
-          </div>
-          <p className="mt-2 text-2xl font-bold text-red-600 tabular-nums">
-            {formatNumber(summary.voidedCount)}
-          </p>
-          <p className="mt-1 text-xs text-slate-500">Dibatalkan &amp; stok dipulihkan</p>
-        </div>
-      </div>
-
-      {/* Filters Panel */}
-      <div className="rounded-2xl bg-white border border-slate-200 p-4 shadow-xs space-y-3">
+      {/* Filters Panel (Non-Print) */}
+      <div className="rounded-2xl bg-white border border-slate-200 p-4 shadow-xs space-y-3 print:hidden">
         {/* Date Presets */}
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="inline-flex items-center gap-1 text-xs font-medium text-slate-500 mr-1">
@@ -399,207 +379,280 @@ export function TransactionsManager({
         </div>
       </div>
 
-      {/* Loading / Empty / List */}
-      {loading && transactions.length === 0 ? (
-        <div
-          className="rounded-2xl bg-white border border-slate-200/90 shadow-2xs overflow-hidden divide-y divide-slate-100 animate-pulse"
-          role="status"
-          aria-label="Memuat riwayat transaksi..."
-        >
-          {[0, 1, 2, 3, 4].map((row) => (
-            <div key={row} className="px-4 py-3.5 flex items-center justify-between gap-4">
-              <div className="space-y-1.5 flex-1">
-                <div className="h-4 w-36 rounded bg-slate-200/80" />
-                <div className="h-3 w-28 rounded bg-slate-100" />
-              </div>
-              <div className="hidden sm:block h-6 w-16 rounded-lg bg-slate-100" />
-              <div className="h-5 w-24 rounded bg-slate-200/80" />
-            </div>
-          ))}
-        </div>
-      ) : transactions.length === 0 ? (
-        <div className="rounded-2xl bg-white border border-dashed border-slate-300 p-10 text-center">
-          <ReceiptText className="mx-auto h-10 w-10 text-slate-400" />
-          <h2 className="mt-3 text-base font-bold text-slate-900">Belum Ada Transaksi</h2>
-          <p className="mt-1 text-sm text-slate-600">
-            Tidak ditemukan transaksi pada rentang tanggal atau filter yang dipilih.
+      {/* PRINTABLE REPORT AREA */}
+      <div id="printable-transactions-report" className="space-y-5 print:space-y-4">
+        <PrintDocumentHeader title="Laporan Riwayat Transaksi Penjualan" store={store}>
+          <p>
+            Periode:{' '}
+            <strong>
+              {formatDateID(`${fromDate}T00:00:00+07:00`)} s/d{' '}
+              {formatDateID(`${toDate}T00:00:00+07:00`)}
+            </strong>
+            {statusFilter !== 'all'
+              ? ` · Status: ${statusFilter === 'completed' ? 'Selesai' : 'Void'}`
+              : ''}
+            {paymentFilter !== 'all' ? ` · Metode: ${PAYMENT_LABEL[paymentFilter]}` : ''}
+            {debouncedSearch ? ` · Cari: "${debouncedSearch}"` : ''}
           </p>
+        </PrintDocumentHeader>
+
+        {/* Summary Metric Cards */}
+        <div className="grid grid-cols-1 sm:grid-cols-3 print:grid-cols-3 gap-4 print:gap-2.5">
+          <div className="rounded-2xl bg-white border border-slate-200/90 p-5 shadow-2xs break-inside-avoid print:border-slate-300 print:shadow-none print:p-3">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-medium text-slate-500 print:text-slate-700">
+                Total Penjualan Bersih (Tanpa Void)
+              </span>
+              <TrendingUp className="h-4 w-4 text-emerald-600 print:hidden" />
+            </div>
+            <p className="mt-2 text-2xl font-bold text-slate-900 tabular-nums print:text-lg">
+              {formatRupiah(summary.netSales)}
+            </p>
+            <p className="mt-1 text-xs text-slate-500">Sesuai filter aktif</p>
+          </div>
+
+          <div className="rounded-2xl bg-white border border-slate-200/90 p-5 shadow-2xs break-inside-avoid print:border-slate-300 print:shadow-none print:p-3">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-medium text-slate-500 print:text-slate-700">
+                Transaksi Berhasil
+              </span>
+              <CheckCircle2 className="h-4 w-4 text-emerald-600 print:hidden" />
+            </div>
+            <p className="mt-2 text-2xl font-bold text-emerald-700 tabular-nums print:text-lg print:text-slate-900">
+              {formatNumber(summary.completedCount)}
+            </p>
+            <p className="mt-1 text-xs text-slate-500">Struk berstatus selesai</p>
+          </div>
+
+          <div className="rounded-2xl bg-white border border-slate-200/90 p-5 shadow-2xs break-inside-avoid print:border-slate-300 print:shadow-none print:p-3">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-medium text-slate-500 print:text-slate-700">
+                Transaksi Void
+              </span>
+              <Ban className="h-4 w-4 text-red-500 print:hidden" />
+            </div>
+            <p className="mt-2 text-2xl font-bold text-red-600 tabular-nums print:text-lg print:text-slate-900">
+              {formatNumber(summary.voidedCount)}
+            </p>
+            <p className="mt-1 text-xs text-slate-500">Dibatalkan &amp; stok dipulihkan</p>
+          </div>
         </div>
-      ) : (
-        <div className={`space-y-3 transition-opacity ${loading ? 'opacity-60' : 'opacity-100'}`}>
-          {/* Desktop Table */}
-          <div className="hidden md:block overflow-x-auto rounded-2xl bg-white border border-slate-200 shadow-xs">
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="border-b border-slate-100 bg-slate-50/70 text-xs font-semibold text-slate-600">
-                  <th className="px-4 py-3">No. Struk</th>
-                  <th className="px-4 py-3">Waktu</th>
-                  <th className="px-4 py-3">Metode Bayar</th>
-                  <th className="px-4 py-3 text-right">Total</th>
-                  <th className="px-4 py-3">Status</th>
-                  <th className="px-4 py-3 text-right">Aksi</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 text-sm">
-                {transactions.map((trx) => {
-                  const isVoid = trx.status === 'voided';
-                  return (
-                    <tr key={trx.id} className="hover:bg-slate-50/70">
-                      <td className="px-4 py-3 font-mono text-xs font-bold text-slate-900">
-                        {trx.receipt_number}
-                      </td>
-                      <td className="px-4 py-3 text-xs text-slate-600">
-                        {formatDateTimeWIB(trx.created_at)}
-                      </td>
-                      <td className="px-4 py-3">
-                        <span className="inline-flex rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700">
-                          {PAYMENT_LABEL[trx.payment_method]}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3 text-right font-bold text-slate-900 tabular-nums whitespace-nowrap">
-                        <span className={isVoid ? 'line-through text-slate-400' : ''}>
-                          {formatRupiah(trx.total_amount)}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3">
-                        {isVoid ? (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-red-50 border border-red-200 px-2.5 py-0.5 text-xs font-semibold text-red-700">
-                            <Ban className="h-3 w-3" />
-                            Void
+
+        {/* Loading / Empty / List */}
+        {loading && transactions.length === 0 ? (
+          <div
+            className="rounded-2xl bg-white border border-slate-200/90 shadow-2xs overflow-hidden divide-y divide-slate-100 animate-pulse print:hidden"
+            role="status"
+            aria-label="Memuat riwayat transaksi..."
+          >
+            {[0, 1, 2, 3, 4].map((row) => (
+              <div key={row} className="px-4 py-3.5 flex items-center justify-between gap-4">
+                <div className="space-y-1.5 flex-1">
+                  <div className="h-4 w-36 rounded bg-slate-200/80" />
+                  <div className="h-3 w-28 rounded bg-slate-100" />
+                </div>
+                <div className="hidden sm:block h-6 w-16 rounded-lg bg-slate-100" />
+                <div className="h-5 w-24 rounded bg-slate-200/80" />
+              </div>
+            ))}
+          </div>
+        ) : transactions.length === 0 ? (
+          <div className="rounded-2xl bg-white border border-dashed border-slate-300 p-10 text-center">
+            <ReceiptText className="mx-auto h-10 w-10 text-slate-400 print:hidden" />
+            <h2 className="mt-3 text-base font-bold text-slate-900">Belum Ada Transaksi</h2>
+            <p className="mt-1 text-sm text-slate-600">
+              Tidak ditemukan transaksi pada rentang tanggal atau filter yang dipilih.
+            </p>
+          </div>
+        ) : (
+          <div className={`space-y-3 transition-opacity ${loading ? 'opacity-60' : 'opacity-100'}`}>
+            {/* Desktop Table (Also shown on Print) */}
+            <div className="hidden md:block print:block overflow-x-auto print:overflow-visible rounded-2xl bg-white border border-slate-200 shadow-xs print:border-slate-300 print:shadow-none print:rounded-lg">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="border-b border-slate-100 bg-slate-50/70 text-xs font-semibold text-slate-600 print:border-slate-300 print:bg-slate-100 print:text-slate-900">
+                    <th className="px-4 py-3">No. Struk</th>
+                    <th className="px-4 py-3">Waktu</th>
+                    <th className="px-4 py-3">Metode Bayar</th>
+                    <th className="px-4 py-3 text-right">Total</th>
+                    <th className="px-4 py-3">Status</th>
+                    <th className="px-4 py-3 text-right print:hidden">Aksi</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 text-sm print:divide-slate-200">
+                  {transactions.map((trx) => {
+                    const isVoid = trx.status === 'voided';
+                    return (
+                      <tr key={trx.id} className="hover:bg-slate-50/70 break-inside-avoid">
+                        <td className="px-4 py-3 font-mono text-xs font-bold text-slate-900">
+                          {trx.receipt_number}
+                        </td>
+                        <td className="px-4 py-3 text-xs text-slate-600 print:text-slate-800 whitespace-nowrap">
+                          {formatDateTimeWIB(trx.created_at)}
+                        </td>
+                        <td className="px-4 py-3">
+                          <span className="inline-flex rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700 print:bg-transparent print:p-0 print:text-slate-900">
+                            {PAYMENT_LABEL[trx.payment_method]}
                           </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-xs font-semibold text-emerald-700">
-                            <CheckCircle2 className="h-3 w-3" />
-                            Selesai
+                        </td>
+                        <td className="px-4 py-3 text-right font-bold text-slate-900 tabular-nums whitespace-nowrap">
+                          <span className={isVoid ? 'line-through text-slate-400' : ''}>
+                            {formatRupiah(trx.total_amount)}
                           </span>
-                        )}
-                      </td>
-                      <td className="px-4 py-3">
-                        <div className="flex items-center justify-end gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => setDetailTransaction(trx)}
-                            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
-                          >
-                            <Eye className="h-3.5 w-3.5" />
-                            Detail
-                          </button>
-                          {canVoid && !isVoid && (
+                        </td>
+                        <td className="px-4 py-3">
+                          {isVoid ? (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-red-50 border border-red-200 px-2.5 py-0.5 text-xs font-semibold text-red-700 print:border-slate-400 print:bg-transparent print:text-slate-700">
+                              <Ban className="h-3 w-3 print:hidden" />
+                              Void
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-xs font-semibold text-emerald-700 print:border-slate-300 print:bg-transparent print:text-slate-900">
+                              <CheckCircle2 className="h-3 w-3 print:hidden" />
+                              Selesai
+                            </span>
+                          )}
+                        </td>
+                        <td className="px-4 py-3 print:hidden">
+                          <div className="flex items-center justify-end gap-1.5">
                             <button
                               type="button"
-                              onClick={() => setVoidingTransaction(trx)}
-                              className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2.5 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100"
+                              onClick={() => setDetailTransaction(trx)}
+                              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100"
                             >
-                              <Ban className="h-3.5 w-3.5" />
-                              Void
+                              <Eye className="h-3.5 w-3.5" />
+                              Detail
                             </button>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+                            {canVoid && !isVoid && (
+                              <button
+                                type="button"
+                                onClick={() => setVoidingTransaction(trx)}
+                                className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2.5 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100"
+                              >
+                                <Ban className="h-3.5 w-3.5" />
+                                Void
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+                <tfoot className="hidden print:table-row-group">
+                  <tr className="border-t-2 border-slate-300 bg-slate-100 text-xs font-bold text-slate-900">
+                    <td colSpan={3} className="px-4 py-2.5 text-right uppercase">
+                      Total Penjualan Bersih Halaman Ini ({transactions.length} struk)
+                    </td>
+                    <td className="px-4 py-2.5 text-right tabular-nums whitespace-nowrap">
+                      {formatRupiah(displayedCompletedTotal)}
+                    </td>
+                    <td />
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
 
-          {/* Mobile Card List */}
-          <div className="md:hidden space-y-3">
-            {transactions.map((trx) => {
-              const isVoid = trx.status === 'voided';
-              return (
-                <div
-                  key={trx.id}
-                  className="rounded-2xl bg-white border border-slate-200 p-4 shadow-xs space-y-3"
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <p className="font-mono text-xs font-bold text-slate-900">
-                        {trx.receipt_number}
-                      </p>
-                      <p className="text-[11px] text-slate-500 mt-0.5">
-                        {formatDateTimeWIB(trx.created_at)}
-                      </p>
+            {/* Mobile Card List (Non-Print) */}
+            <div className="md:hidden print:hidden space-y-3">
+              {transactions.map((trx) => {
+                const isVoid = trx.status === 'voided';
+                return (
+                  <div
+                    key={trx.id}
+                    className="rounded-2xl bg-white border border-slate-200 p-4 shadow-xs space-y-3"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <p className="font-mono text-xs font-bold text-slate-900">
+                          {trx.receipt_number}
+                        </p>
+                        <p className="text-[11px] text-slate-500 mt-0.5">
+                          {formatDateTimeWIB(trx.created_at)}
+                        </p>
+                      </div>
+                      {isVoid ? (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-red-50 border border-red-200 px-2.5 py-0.5 text-[11px] font-semibold text-red-700">
+                          Void
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700">
+                          Selesai
+                        </span>
+                      )}
                     </div>
-                    {isVoid ? (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-red-50 border border-red-200 px-2.5 py-0.5 text-[11px] font-semibold text-red-700">
-                        Void
-                      </span>
-                    ) : (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700">
-                        Selesai
-                      </span>
-                    )}
-                  </div>
 
-                  <div className="flex items-center justify-between rounded-xl bg-slate-50 px-3 py-2 text-xs">
-                    <span className="font-medium text-slate-600">
-                      {PAYMENT_LABEL[trx.payment_method]}
-                    </span>
-                    <span
-                      className={`text-sm font-bold tabular-nums ${
-                        isVoid ? 'line-through text-slate-400' : 'text-slate-900'
-                      }`}
-                    >
-                      {formatRupiah(trx.total_amount)}
-                    </span>
-                  </div>
+                    <div className="flex items-center justify-between rounded-xl bg-slate-50 px-3 py-2 text-xs">
+                      <span className="font-medium text-slate-600">
+                        {PAYMENT_LABEL[trx.payment_method]}
+                      </span>
+                      <span
+                        className={`text-sm font-bold tabular-nums ${
+                          isVoid ? 'line-through text-slate-400' : 'text-slate-900'
+                        }`}
+                      >
+                        {formatRupiah(trx.total_amount)}
+                      </span>
+                    </div>
 
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setDetailTransaction(trx)}
-                      className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-                    >
-                      <Eye className="h-3.5 w-3.5" />
-                      Lihat Detail
-                    </button>
-                    {canVoid && !isVoid && (
+                    <div className="flex items-center gap-2">
                       <button
                         type="button"
-                        onClick={() => setVoidingTransaction(trx)}
-                        className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2 text-xs font-semibold text-red-700 hover:bg-red-100"
+                        onClick={() => setDetailTransaction(trx)}
+                        className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
                       >
-                        <Ban className="h-3.5 w-3.5" />
-                        Void
+                        <Eye className="h-3.5 w-3.5" />
+                        Lihat Detail
                       </button>
-                    )}
+                      {canVoid && !isVoid && (
+                        <button
+                          type="button"
+                          onClick={() => setVoidingTransaction(trx)}
+                          className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2 text-xs font-semibold text-red-700 hover:bg-red-100"
+                        >
+                          <Ban className="h-3.5 w-3.5" />
+                          Void
+                        </button>
+                      )}
+                    </div>
                   </div>
-                </div>
-              );
-            })}
-          </div>
+                );
+              })}
+            </div>
 
-          {/* Pagination Bar */}
-          <div className="flex flex-col sm:flex-row items-center justify-between gap-2 rounded-2xl bg-white border border-slate-200 px-4 py-3 text-xs text-slate-600">
-            <span>
-              Menampilkan halaman <strong className="text-slate-900">{pagination.page}</strong> dari{' '}
-              <strong className="text-slate-900">{pagination.totalPages}</strong> (
-              {formatNumber(pagination.totalCount)} transaksi)
-            </span>
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => handlePageChange(page - 1)}
-                disabled={page <= 1 || loading}
-                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed"
-              >
-                <ChevronLeft className="h-3.5 w-3.5" />
-                Sebelumnya
-              </button>
-              <button
-                type="button"
-                onClick={() => handlePageChange(page + 1)}
-                disabled={page >= pagination.totalPages || loading}
-                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed"
-              >
-                Berikutnya
-                <ChevronRight className="h-3.5 w-3.5" />
-              </button>
+            {/* Pagination Bar (Non-Print) */}
+            <div className="flex flex-col sm:flex-row items-center justify-between gap-2 rounded-2xl bg-white border border-slate-200 px-4 py-3 text-xs text-slate-600 print:hidden">
+              <span>
+                Menampilkan halaman <strong className="text-slate-900">{pagination.page}</strong>{' '}
+                dari <strong className="text-slate-900">{pagination.totalPages}</strong> (
+                {formatNumber(pagination.totalCount)} transaksi)
+              </span>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => handlePageChange(page - 1)}
+                  disabled={page <= 1 || loading}
+                  className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed"
+                >
+                  <ChevronLeft className="h-3.5 w-3.5" />
+                  Sebelumnya
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handlePageChange(page + 1)}
+                  disabled={page >= pagination.totalPages || loading}
+                  className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed"
+                >
+                  Berikutnya
+                  <ChevronRight className="h-3.5 w-3.5" />
+                </button>
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        )}
+
+        <PrintDocumentFooter store={store} />
+      </div>
 
       {/* Detail Struk Modal */}
       {detailTransaction && (

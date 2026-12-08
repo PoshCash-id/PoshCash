@@ -1042,16 +1042,14 @@ export function ReceivablesManager({
             )}
             Export Excel (.xlsx)
           </button>
-          {activeTab === 'settlement' && (
-            <button
-              type="button"
-              onClick={() => window.print()}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-            >
-              <Printer className="h-3.5 w-3.5 text-emerald-600" />
-              Cetak Daftar A4
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={() => window.print()}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+          >
+            <Printer className="h-3.5 w-3.5 text-emerald-600" />
+            Cetak Daftar A4
+          </button>
           <button
             type="button"
             onClick={() => {
@@ -1166,12 +1164,12 @@ export function ReceivablesManager({
       {/* TAB 1: PEMBUATAN TAGIHAN PIUTANG                                    */}
       {/* =================================================================== */}
       {activeTab === 'billing' && (
-        <div className="space-y-4 print:hidden">
+        <div className="space-y-4">
           {/* Form Pembuatan Tagihan Baru */}
           {showCreateForm && (
             <form
               onSubmit={handleCreateInvoice}
-              className="rounded-2xl border border-emerald-200 bg-white p-5 shadow-xs space-y-4"
+              className="rounded-2xl border border-emerald-200 bg-white p-5 shadow-xs space-y-4 print:hidden"
             >
               <div className="flex items-center justify-between border-b border-slate-100 pb-3">
                 <div>
@@ -1516,7 +1514,7 @@ export function ReceivablesManager({
           )}
 
           {/* Filter Bar Tab 1 */}
-          <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2.5">
+          <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2.5 print:hidden">
             <div className="lg:col-span-3">
               <label className="block text-[11px] font-semibold text-slate-500 mb-1">
                 Dari Tanggal
@@ -1572,128 +1570,144 @@ export function ReceivablesManager({
             </div>
           </div>
 
-          {/* Tabel Daftar Tagihan Piutang */}
-          <div className="rounded-2xl border border-slate-200 bg-white shadow-2xs overflow-hidden">
-            {filteredInvoices.length === 0 ? (
-              <div className="p-10 text-center">
-                <FileText className="mx-auto h-10 w-10 text-slate-300" />
-                <h3 className="mt-3 text-sm font-bold text-slate-800">
-                  Belum Ada Tagihan Piutang
-                </h3>
-                <p className="mt-1 text-xs text-slate-500">
-                  Klik &ldquo;Buat Tagihan Piutang&rdquo; untuk menerbitkan tagihan baru kepada
-                  penjamin, pelanggan, atau mitra.
-                </p>
-              </div>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse text-sm">
-                  <thead>
-                    <tr className="border-b border-slate-100 bg-slate-50/80 text-xs font-semibold text-slate-600">
-                      <th className="px-4 py-3">No. Tagihan &amp; Tgl</th>
-                      <th className="px-4 py-3">Penjamin / Mitra</th>
-                      <th className="px-4 py-3">Jatuh Tempo &amp; Umur</th>
-                      <th className="px-4 py-3 text-right">Total</th>
-                      <th className="px-4 py-3 text-right">Sisa Piutang</th>
-                      <th className="px-4 py-3 text-right">Aksi &amp; Cetak</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100 text-xs">
-                    {filteredInvoices.map((inv) => {
-                      const aging = getAgingBadge(inv.due_date, inv.remaining_amount, inv.status);
-                      return (
-                        <tr key={inv.id} className="hover:bg-slate-50/70">
-                          <td className="px-4 py-3 whitespace-nowrap">
-                            <p className="font-mono font-bold text-slate-900">
-                              {inv.invoice_number}
-                            </p>
-                            <p className="text-[11px] text-slate-500">
-                              {formatDateShortID(inv.invoice_date)}
-                            </p>
-                          </td>
-                          <td className="px-4 py-3">
-                            <p className="font-semibold text-slate-900">{inv.party_name}</p>
-                            <p className="text-[11px] text-slate-500 capitalize">
-                              {inv.party_type}
-                              {inv.document_checklist.length > 0
-                                ? ` · ${inv.document_checklist.length} dok`
-                                : ''}
-                            </p>
-                          </td>
-                          <td className="px-4 py-3 whitespace-nowrap">
-                            <p className="text-slate-700 font-medium">
-                              {formatDateShortID(inv.due_date)}
-                            </p>
-                            <span
-                              className={`mt-1 inline-flex rounded-md border px-2 py-0.5 text-[10px] ${aging.cls}`}
-                            >
-                              {aging.label}
-                            </span>
-                          </td>
-                          <td className="px-4 py-3 text-right font-semibold text-slate-800 tabular-nums whitespace-nowrap">
-                            {formatRupiah(inv.total_amount)}
-                          </td>
-                          <td className="px-4 py-3 text-right font-bold text-slate-900 tabular-nums whitespace-nowrap">
-                            {formatRupiah(inv.remaining_amount)}
-                          </td>
-                          <td className="px-4 py-3">
-                            <div className="flex items-center justify-end gap-1.5 flex-wrap">
-                              {inv.status !== 'voided' && inv.remaining_amount > 0 && (
+          {/* Tabel Daftar Tagihan Piutang (Printable) */}
+          <div id="printable-ar-billing" className="space-y-4">
+            <PrintDocumentHeader title="Daftar Tagihan Piutang (A/R Billing)" store={store}>
+              <p>
+                Periode:{' '}
+                <strong>
+                  {formatDateID(`${fromDate}T00:00:00+07:00`)} s/d{' '}
+                  {formatDateID(`${toDate}T00:00:00+07:00`)}
+                </strong>
+                {partyFilter ? ` · Pihak: ${partyFilter}` : ''}
+                {statusFilter !== 'all' ? ` · Status: ${statusFilter.toUpperCase()}` : ''}
+              </p>
+            </PrintDocumentHeader>
+
+            <div className="rounded-2xl border border-slate-200 bg-white shadow-2xs overflow-hidden print:rounded-lg print:border-slate-300 print:shadow-none">
+              {filteredInvoices.length === 0 ? (
+                <div className="p-10 text-center">
+                  <FileText className="mx-auto h-10 w-10 text-slate-300 print:hidden" />
+                  <h3 className="mt-3 text-sm font-bold text-slate-800">
+                    Belum Ada Tagihan Piutang
+                  </h3>
+                  <p className="mt-1 text-xs text-slate-500">
+                    Klik &ldquo;Buat Tagihan Piutang&rdquo; untuk menerbitkan tagihan baru kepada
+                    penjamin, pelanggan, atau mitra.
+                  </p>
+                </div>
+              ) : (
+                <div className="overflow-x-auto print:overflow-visible">
+                  <table className="w-full text-left border-collapse text-sm">
+                    <thead>
+                      <tr className="border-b border-slate-100 bg-slate-50/80 text-xs font-semibold text-slate-600 print:border-slate-300 print:bg-slate-100 print:text-slate-900">
+                        <th className="px-4 py-3">No. Tagihan &amp; Tgl</th>
+                        <th className="px-4 py-3">Penjamin / Mitra</th>
+                        <th className="px-4 py-3">Jatuh Tempo &amp; Umur</th>
+                        <th className="px-4 py-3 text-right">Total</th>
+                        <th className="px-4 py-3 text-right">Sisa Piutang</th>
+                        <th className="px-4 py-3 text-right print:hidden">Aksi &amp; Cetak</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 text-xs print:divide-slate-200">
+                      {filteredInvoices.map((inv) => {
+                        const aging = getAgingBadge(inv.due_date, inv.remaining_amount, inv.status);
+                        return (
+                          <tr key={inv.id} className="hover:bg-slate-50/70 break-inside-avoid">
+                            <td className="px-4 py-3 whitespace-nowrap">
+                              <p className="font-mono font-bold text-slate-900">
+                                {inv.invoice_number}
+                              </p>
+                              <p className="text-[11px] text-slate-500">
+                                {formatDateShortID(inv.invoice_date)}
+                              </p>
+                            </td>
+                            <td className="px-4 py-3">
+                              <p className="font-semibold text-slate-900">{inv.party_name}</p>
+                              <p className="text-[11px] text-slate-500 capitalize">
+                                {inv.party_type}
+                                {inv.document_checklist.length > 0
+                                  ? ` · ${inv.document_checklist.length} dok`
+                                  : ''}
+                              </p>
+                            </td>
+                            <td className="px-4 py-3 whitespace-nowrap">
+                              <p className="text-slate-700 font-medium">
+                                {formatDateShortID(inv.due_date)}
+                              </p>
+                              <span
+                                className={`mt-1 inline-flex rounded-md border px-2 py-0.5 text-[10px] ${aging.cls}`}
+                              >
+                                {aging.label}
+                              </span>
+                            </td>
+                            <td className="px-4 py-3 text-right font-semibold text-slate-800 tabular-nums whitespace-nowrap">
+                              {formatRupiah(inv.total_amount)}
+                            </td>
+                            <td className="px-4 py-3 text-right font-bold text-slate-900 tabular-nums whitespace-nowrap">
+                              {formatRupiah(inv.remaining_amount)}
+                            </td>
+                            <td className="px-4 py-3 print:hidden">
+                              <div className="flex items-center justify-end gap-1.5 flex-wrap">
+                                {inv.status !== 'voided' && inv.remaining_amount > 0 && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setPayPartyFilter(inv.party_name);
+                                      setAllocInputs({
+                                        [inv.id]: {
+                                          selected: true,
+                                          received: String(inv.remaining_amount),
+                                          discount: '0',
+                                        },
+                                      });
+                                      setActiveTab('payment');
+                                    }}
+                                    className="rounded-lg bg-emerald-600 px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-emerald-700"
+                                  >
+                                    Bayar
+                                  </button>
+                                )}
                                 <button
                                   type="button"
-                                  onClick={() => {
-                                    setPayPartyFilter(inv.party_name);
-                                    setAllocInputs({
-                                      [inv.id]: {
-                                        selected: true,
-                                        received: String(inv.remaining_amount),
-                                        discount: '0',
-                                      },
-                                    });
-                                    setActiveTab('payment');
-                                  }}
-                                  className="rounded-lg bg-emerald-600 px-2.5 py-1.5 text-[11px] font-semibold text-white hover:bg-emerald-700"
+                                  onClick={() => setRecapInvoice(inv)}
+                                  className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-50"
+                                  title="Cetak Rekap Rincian Tagihan"
                                 >
-                                  Bayar
+                                  <Printer className="h-3 w-3" />
+                                  Rekap
                                 </button>
-                              )}
-                              <button
-                                type="button"
-                                onClick={() => setRecapInvoice(inv)}
-                                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-50"
-                                title="Cetak Rekap Rincian Tagihan"
-                              >
-                                <Printer className="h-3 w-3" />
-                                Rekap
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => setKwitansiTarget({ payment: null, invoice: inv })}
-                                className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2 py-1.5 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-100"
-                                title="Cetak Kwitansi"
-                              >
-                                <Receipt className="h-3 w-3" />
-                                Kwitansi
-                              </button>
-                              {inv.status !== 'voided' && inv.paid_amount === 0 && (
                                 <button
                                   type="button"
-                                  onClick={() => void handleVoidInvoice(inv)}
-                                  className="rounded-lg border border-red-200 p-1.5 text-red-600 hover:bg-red-50"
-                                  title="Batalkan Tagihan"
+                                  onClick={() => setKwitansiTarget({ payment: null, invoice: inv })}
+                                  className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2 py-1.5 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-100"
+                                  title="Cetak Kwitansi"
                                 >
-                                  <Ban className="h-3.5 w-3.5" />
+                                  <Receipt className="h-3 w-3" />
+                                  Kwitansi
                                 </button>
-                              )}
-                            </div>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            )}
+                                {inv.status !== 'voided' && inv.paid_amount === 0 && (
+                                  <button
+                                    type="button"
+                                    onClick={() => void handleVoidInvoice(inv)}
+                                    className="rounded-lg border border-red-200 p-1.5 text-red-600 hover:bg-red-50"
+                                    title="Batalkan Tagihan"
+                                  >
+                                    <Ban className="h-3.5 w-3.5" />
+                                  </button>
+                                )}
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+
+            <PrintDocumentFooter store={store} />
           </div>
         </div>
       )}
@@ -1702,10 +1716,10 @@ export function ReceivablesManager({
       {/* TAB 2: PEMBAYARAN PIUTANG (RECEIVE PAYMENT)                         */}
       {/* =================================================================== */}
       {activeTab === 'payment' && (
-        <div className="space-y-5 print:hidden">
+        <div className="space-y-5">
           <form
             onSubmit={handleReceivePayment}
-            className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs space-y-4"
+            className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs space-y-4 print:hidden"
           >
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
               <div>
@@ -1966,95 +1980,112 @@ export function ReceivablesManager({
             </div>
           </form>
 
-          {/* Riwayat Pembayaran Piutang */}
-          <div className="rounded-2xl border border-slate-200 bg-white shadow-2xs overflow-hidden">
-            <div className="border-b border-slate-100 bg-slate-50/70 px-5 py-3 flex items-center justify-between">
-              <h3 className="text-sm font-bold text-slate-900">Riwayat Pembayaran Piutang</h3>
-              <span className="text-xs text-slate-500">{filteredPayments.length} kwitansi</span>
-            </div>
-            {filteredPayments.length === 0 ? (
-              <div className="p-8 text-center text-xs text-slate-500">
-                Belum ada riwayat pembayaran piutang pada periode ini.
+          {/* Riwayat Pembayaran Piutang (Printable) */}
+          <div id="printable-ar-payments" className="space-y-4">
+            <PrintDocumentHeader title="Riwayat Pembayaran Piutang (A/R Payments)" store={store}>
+              <p>
+                Periode:{' '}
+                <strong>
+                  {formatDateID(`${fromDate}T00:00:00+07:00`)} s/d{' '}
+                  {formatDateID(`${toDate}T00:00:00+07:00`)}
+                </strong>{' '}
+                &middot; Jumlah Kwitansi: <strong>{filteredPayments.length}</strong>
+              </p>
+            </PrintDocumentHeader>
+
+            <div className="rounded-2xl border border-slate-200 bg-white shadow-2xs overflow-hidden print:rounded-lg print:border-slate-300 print:shadow-none">
+              <div className="border-b border-slate-100 bg-slate-50/70 px-5 py-3 flex items-center justify-between print:border-slate-300">
+                <h3 className="text-sm font-bold text-slate-900">Riwayat Pembayaran Piutang</h3>
+                <span className="text-xs text-slate-500">{filteredPayments.length} kwitansi</span>
               </div>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse text-xs">
-                  <thead>
-                    <tr className="border-b border-slate-100 text-slate-500">
-                      <th className="px-4 py-2.5">No. Kwitansi &amp; Tgl</th>
-                      <th className="px-4 py-2.5">Pihak &amp; Tagihan</th>
-                      <th className="px-4 py-2.5">Akun Penerima</th>
-                      <th className="px-4 py-2.5 text-right">Diskon</th>
-                      <th className="px-4 py-2.5 text-right">Nominal Diterima</th>
-                      <th className="px-4 py-2.5 text-right">Aksi</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {filteredPayments.map((pay) => (
-                      <tr
-                        key={pay.id}
-                        className={pay.status === 'voided' ? 'bg-slate-50/70 opacity-60' : ''}
-                      >
-                        <td className="px-4 py-3 whitespace-nowrap">
-                          <p className="font-mono font-bold text-slate-900">
-                            {pay.receipt_number}
-                          </p>
-                          <p className="text-[11px] text-slate-500">
-                            {formatDateShortID(pay.payment_date)}
-                          </p>
-                        </td>
-                        <td className="px-4 py-3">
-                          <p className="font-semibold text-slate-900">{pay.party_name}</p>
-                          <p className="text-[11px] text-slate-500">
-                            {pay.allocations.map((a) => a.invoice_number).join(', ')}
-                          </p>
-                          {pay.status === 'voided' && (
-                            <span className="inline-flex mt-1 rounded bg-red-100 px-1.5 py-0.5 text-[10px] font-bold text-red-700">
-                              DIBATALKAN: {pay.void_reason}
-                            </span>
-                          )}
-                        </td>
-                        <td className="px-4 py-3">
-                          <p className="font-medium text-slate-800">{pay.account_label}</p>
-                          <p className="text-[11px] text-slate-500 uppercase">
-                            {pay.payment_method}
-                            {pay.reference_no ? ` · ${pay.reference_no}` : ''}
-                          </p>
-                        </td>
-                        <td className="px-4 py-3 text-right tabular-nums text-slate-600">
-                          {formatRupiah(pay.total_discount)}
-                        </td>
-                        <td className="px-4 py-3 text-right font-bold text-emerald-700 tabular-nums whitespace-nowrap">
-                          {formatRupiah(pay.total_received)}
-                        </td>
-                        <td className="px-4 py-3">
-                          <div className="flex items-center justify-end gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() => setKwitansiTarget({ payment: pay, invoice: null })}
-                              className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-100"
-                            >
-                              <Printer className="h-3 w-3" />
-                              Kwitansi
-                            </button>
-                            {pay.status === 'posted' && (
+              {filteredPayments.length === 0 ? (
+                <div className="p-8 text-center text-xs text-slate-500">
+                  Belum ada riwayat pembayaran piutang pada periode ini.
+                </div>
+              ) : (
+                <div className="overflow-x-auto print:overflow-visible">
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr className="border-b border-slate-100 text-slate-500 print:border-slate-300 print:bg-slate-100 print:text-slate-900">
+                        <th className="px-4 py-2.5">No. Kwitansi &amp; Tgl</th>
+                        <th className="px-4 py-2.5">Pihak &amp; Tagihan</th>
+                        <th className="px-4 py-2.5">Akun Penerima</th>
+                        <th className="px-4 py-2.5 text-right">Diskon</th>
+                        <th className="px-4 py-2.5 text-right">Nominal Diterima</th>
+                        <th className="px-4 py-2.5 text-right print:hidden">Aksi</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 print:divide-slate-200">
+                      {filteredPayments.map((pay) => (
+                        <tr
+                          key={pay.id}
+                          className={`break-inside-avoid ${
+                            pay.status === 'voided' ? 'bg-slate-50/70 opacity-60' : ''
+                          }`}
+                        >
+                          <td className="px-4 py-3 whitespace-nowrap">
+                            <p className="font-mono font-bold text-slate-900">
+                              {pay.receipt_number}
+                            </p>
+                            <p className="text-[11px] text-slate-500">
+                              {formatDateShortID(pay.payment_date)}
+                            </p>
+                          </td>
+                          <td className="px-4 py-3">
+                            <p className="font-semibold text-slate-900">{pay.party_name}</p>
+                            <p className="text-[11px] text-slate-500">
+                              {pay.allocations.map((a) => a.invoice_number).join(', ')}
+                            </p>
+                            {pay.status === 'voided' && (
+                              <span className="inline-flex mt-1 rounded bg-red-100 px-1.5 py-0.5 text-[10px] font-bold text-red-700">
+                                DIBATALKAN: {pay.void_reason}
+                              </span>
+                            )}
+                          </td>
+                          <td className="px-4 py-3">
+                            <p className="font-medium text-slate-800">{pay.account_label}</p>
+                            <p className="text-[11px] text-slate-500 uppercase">
+                              {pay.payment_method}
+                              {pay.reference_no ? ` · ${pay.reference_no}` : ''}
+                            </p>
+                          </td>
+                          <td className="px-4 py-3 text-right tabular-nums text-slate-600">
+                            {formatRupiah(pay.total_discount)}
+                          </td>
+                          <td className="px-4 py-3 text-right font-bold text-emerald-700 print:text-slate-900 tabular-nums whitespace-nowrap">
+                            {formatRupiah(pay.total_received)}
+                          </td>
+                          <td className="px-4 py-3 print:hidden">
+                            <div className="flex items-center justify-end gap-1.5">
                               <button
                                 type="button"
-                                onClick={() => void handleVoidPayment(pay)}
-                                className="inline-flex items-center gap-1 rounded-lg border border-red-200 px-2 py-1 text-[11px] font-semibold text-red-600 hover:bg-red-50"
+                                onClick={() => setKwitansiTarget({ payment: pay, invoice: null })}
+                                className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-100"
                               >
-                                <Ban className="h-3 w-3" />
-                                Void
+                                <Printer className="h-3 w-3" />
+                                Kwitansi
                               </button>
-                            )}
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
+                              {pay.status === 'posted' && (
+                                <button
+                                  type="button"
+                                  onClick={() => void handleVoidPayment(pay)}
+                                  className="inline-flex items-center gap-1 rounded-lg border border-red-200 px-2 py-1 text-[11px] font-semibold text-red-600 hover:bg-red-50"
+                                >
+                                  <Ban className="h-3 w-3" />
+                                  Void
+                                </button>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+
+            <PrintDocumentFooter store={store} />
           </div>
         </div>
       )}

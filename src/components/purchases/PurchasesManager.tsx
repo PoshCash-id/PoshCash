@@ -490,6 +490,19 @@ export function PurchasesManager({
               {formatDateID(`${fromDate}T00:00:00+07:00`)} s/d{' '}
               {formatDateID(`${toDate}T00:00:00+07:00`)}
             </strong>
+            {supplierFilter !== 'all'
+              ? ` · Supplier: ${supplierMap.get(supplierFilter) ?? '-'}`
+              : ''}
+            {paymentStatusFilter !== 'all'
+              ? ` · Status: ${
+                  paymentStatusFilter === 'paid'
+                    ? 'Lunas'
+                    : paymentStatusFilter === 'partial'
+                      ? 'Cicilan'
+                      : 'Belum Bayar'
+                }`
+              : ''}
+            {debouncedSearch ? ` · Cari: "${debouncedSearch}"` : ''}
           </p>
         </PrintDocumentHeader>
 
@@ -762,6 +775,7 @@ export function PurchasesManager({
       {/* Detail & Payment Modal */}
       {detailPurchase && (
         <PurchaseDetailModal
+          store={store}
           storeId={store.id}
           purchase={detailPurchase}
           canManage={canManage}

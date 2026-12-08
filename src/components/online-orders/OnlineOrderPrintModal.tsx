@@ -215,7 +215,11 @@ export function OnlineOrderPrintModal({
           </div>
         ) : (
           /* Mode Invoice A4 / PDF */
-          <div id="printable-online-invoice" className="p-6 text-slate-900 space-y-5">
+          <div
+            id="printable-online-invoice"
+            data-print-modal="a4"
+            className="p-6 text-slate-900 space-y-5 print:p-0"
+          >
             {/* Kop Surat Resmi */}
             <div className="border-b-2 border-slate-900 pb-3.5 flex items-start justify-between gap-4">
               <div>

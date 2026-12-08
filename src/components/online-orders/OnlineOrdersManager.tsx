@@ -34,6 +34,8 @@ import type {
 } from '@/types/database';
 import { emitOnlineOrdersSync } from './OnlineOrderNotifier';
 import { OnlineOrderPrintModal } from './OnlineOrderPrintModal';
+import { PrintDocumentHeader } from '@/components/print/PrintDocumentHeader';
+import { PrintDocumentFooter } from '@/components/print/PrintDocumentFooter';
 
 interface OnlineOrdersManagerProps {
   store: Store;
@@ -585,7 +587,7 @@ export function OnlineOrdersManager({
     <div className="space-y-5">
       {/* Info Kontekstual bila Profil Usaha Non-F&B (Order Online disembunyikan dari navigasi utama) */}
       {!businessProfile.showOnlineOrders && (
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-xs text-slate-700">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-xs text-slate-700 print:hidden">
           <span>
             Profil usaha Anda saat ini adalah <strong>{businessProfile.label}</strong> (menu Order
             Online tidak aktif di navigasi utama). Anda tetap dapat meninjau riwayat order lama atau
@@ -603,7 +605,7 @@ export function OnlineOrdersManager({
       )}
 
       {/* Header */}
-      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 print:hidden">
         <div>
           <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2">
             Order Online &amp; Integrasi Channel
@@ -666,6 +668,15 @@ export function OnlineOrdersManager({
 
           <button
             type="button"
+            onClick={() => window.print()}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+          >
+            <Printer className="h-3.5 w-3.5 text-emerald-600" />
+            Cetak Daftar A4
+          </button>
+
+          <button
+            type="button"
             disabled={refreshing}
             onClick={() => fetchOrdersAndProducts()}
             className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
@@ -679,7 +690,7 @@ export function OnlineOrdersManager({
       {/* Feedback Banner */}
       {feedback && (
         <div
-          className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-sm ${
+          className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-sm print:hidden ${
             feedback.type === 'success'
               ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
               : 'border-red-200 bg-red-50 text-red-700'
@@ -704,7 +715,7 @@ export function OnlineOrdersManager({
       )}
 
       {/* Filter Tabs */}
-      <div className="rounded-2xl bg-white border border-slate-200 p-3.5 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div className="rounded-2xl bg-white border border-slate-200 p-3.5 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3 print:hidden">
         <div className="flex flex-wrap gap-1.5">
           {(
             [
@@ -748,6 +759,19 @@ export function OnlineOrdersManager({
           <option value="other">Lainnya</option>
         </select>
       </div>
+
+      {/* PRINTABLE REPORT AREA */}
+      <div id="printable-online-orders-report" className="space-y-4">
+        <PrintDocumentHeader title="Laporan Daftar Order Online" store={store}>
+          <p>
+            Filter Status:{' '}
+            <strong className="uppercase">
+              {statusFilter === 'all' ? 'Semua' : STATUS_META[statusFilter].label}
+            </strong>
+            {channelFilter !== 'all' ? ` · Channel: ${CHANNEL_META[channelFilter].label}` : ''} ·
+            Total Order: <strong>{filteredOrders.length}</strong>
+          </p>
+        </PrintDocumentHeader>
 
       {/* Daftar Antrean Order Online */}
       {filteredOrders.length === 0 ? (
@@ -979,7 +1003,7 @@ export function OnlineOrdersManager({
                   )}
 
                   {/* Footer Aksi Kartu */}
-                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1 print:hidden">
                     <div className="text-xs text-slate-500">
                       {isIncoming && hasStockShortage && (
                         <span className="font-semibold text-red-600">
@@ -1040,9 +1064,12 @@ export function OnlineOrdersManager({
         </div>
       )}
 
+        <PrintDocumentFooter store={store} printedBy={cashierName} />
+      </div>
+
       {/* Modal Input Order Online Manual */}
       {showManualModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/55 p-4 backdrop-blur-[1px]">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/55 p-4 backdrop-blur-[1px] print:hidden">
           <form
             onSubmit={handleCreateManualOrder}
             className="w-full max-w-2xl max-h-[90vh] flex flex-col rounded-2xl bg-white shadow-2xl border border-slate-200 overflow-hidden"
@@ -1315,7 +1342,7 @@ export function OnlineOrdersManager({
 
       {/* Modal Pengaturan & Dokumentasi Webhook (khusus Owner) */}
       {showWebhookModal && isOwner && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/55 p-4 backdrop-blur-[1px]">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/55 p-4 backdrop-blur-[1px] print:hidden">
           <div className="w-full max-w-2xl max-h-[90vh] flex flex-col rounded-2xl bg-white shadow-2xl border border-slate-200 overflow-hidden">
             <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100">
               <div className="flex items-center gap-2">

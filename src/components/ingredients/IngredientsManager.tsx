@@ -696,6 +696,7 @@ export function IngredientsManager({
 
       {logsIngredient && (
         <IngredientLogsModal
+          store={store}
           storeId={storeId}
           ingredient={logsIngredient}
           onClose={() => setLogsIngredient(null)}

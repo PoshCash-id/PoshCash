@@ -588,7 +588,7 @@ function DashboardShellContent({
 
       {/* Mobile Drawer Overlay */}
       {drawerOpen && (
-        <div className="lg:hidden fixed inset-0 z-50 flex">
+        <div className="lg:hidden fixed inset-0 z-50 flex print:hidden">
           <div
             className="fixed inset-0 bg-slate-900/35 backdrop-blur-[2px]"
             onClick={() => setDrawerOpen(false)}

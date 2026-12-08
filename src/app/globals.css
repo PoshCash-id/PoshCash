@@ -78,6 +78,13 @@ a {
     margin: 12mm;
   }
 
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+
   html,
   body {
     background: #ffffff !important;
@@ -88,75 +95,144 @@ a {
     print-color-adjust: exact;
   }
 
-  /* Mode Cetak Struk Thermal 80mm (aktif hanya saat modal struk terbuka) */
-  body:has(#printable-receipt) * {
-    visibility: hidden;
+  /* Tipografi & pemotongan halaman tabel yang bersih pada seluruh laporan cetak */
+  table {
+    border-collapse: collapse;
   }
 
-  body:has(#printable-receipt) #printable-receipt,
-  body:has(#printable-receipt) #printable-receipt * {
-    visibility: visible;
+  thead {
+    display: table-header-group;
+  }
+
+  tfoot {
+    display: table-row-group;
+  }
+
+  tr,
+  .break-inside-avoid {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+
+  /* =========================================================================
+     1. MODE CETAK STRUK THERMAL 80mm (#printable-receipt)
+        Mengisolasi struk tanpa memotong halaman lanjutan & tanpa sisa halaman kosong
+     ========================================================================= */
+  body:has(#printable-receipt) *:not(:has(#printable-receipt)):not(#printable-receipt):not(#printable-receipt *) {
+    display: none !important;
+  }
+
+  body:has(#printable-receipt) *:has(#printable-receipt) {
+    display: block !important;
+    position: static !important;
+    inset: auto !important;
+    width: auto !important;
+    max-width: none !important;
+    height: auto !important;
+    max-height: none !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    background: #ffffff !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+    transform: none !important;
   }
 
   body:has(#printable-receipt) #printable-receipt {
-    position: fixed;
-    left: 0;
-    top: 0;
-    width: 100%;
-    max-width: 80mm;
-    margin: 0;
-    padding: 8px;
+    display: block !important;
+    position: static !important;
+    width: 100% !important;
+    max-width: 80mm !important;
+    margin: 0 !important;
+    padding: 6px !important;
     background: #ffffff !important;
     color: #0f172a !important;
   }
 
-  /* Mode Cetak Bukti Produksi, Invoice Order Online, Kwitansi Piutang, Rekap Tagihan & Dokumen Pengadaan A4 */
-  body:has(#printable-production-slip) *,
-  body:has(#printable-online-invoice) *,
-  body:has(#printable-kwitansi) *,
-  body:has(#printable-ar-recap) *,
-  body:has(#printable-procurement-doc) * {
-    visibility: hidden;
+  /* =========================================================================
+     2. MODE CETAK DOKUMEN / MODAL DETAIL A4 ([data-print-modal="a4"])
+        Dipakai oleh Detail Nota Pembelian, Detail Transaksi A4, Invoice Order Online,
+        Bukti Produksi, Mutasi Bahan Baku, Kwitansi & Rekap Piutang, Detail A/P,
+        dan Dokumen Pengadaan (PR / PO / GRN / Distribusi).
+     ========================================================================= */
+  body:has([data-print-modal="a4"]) *:not(:has([data-print-modal="a4"])):not([data-print-modal="a4"]):not([data-print-modal="a4"] *) {
+    display: none !important;
   }
 
-  body:has(#printable-production-slip) #printable-production-slip,
-  body:has(#printable-production-slip) #printable-production-slip *,
-  body:has(#printable-online-invoice) #printable-online-invoice,
-  body:has(#printable-online-invoice) #printable-online-invoice *,
-  body:has(#printable-kwitansi) #printable-kwitansi,
-  body:has(#printable-kwitansi) #printable-kwitansi *,
-  body:has(#printable-ar-recap) #printable-ar-recap,
-  body:has(#printable-ar-recap) #printable-ar-recap *,
-  body:has(#printable-procurement-doc) #printable-procurement-doc,
-  body:has(#printable-procurement-doc) #printable-procurement-doc * {
-    visibility: visible;
+  body:has([data-print-modal="a4"]) *:has([data-print-modal="a4"]) {
+    display: block !important;
+    position: static !important;
+    inset: auto !important;
+    width: auto !important;
+    max-width: none !important;
+    height: auto !important;
+    max-height: none !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    background: #ffffff !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+    transform: none !important;
   }
 
-  body:has(#printable-production-slip) #printable-production-slip,
-  body:has(#printable-online-invoice) #printable-online-invoice,
-  body:has(#printable-kwitansi) #printable-kwitansi,
-  body:has(#printable-ar-recap) #printable-ar-recap,
-  body:has(#printable-procurement-doc) #printable-procurement-doc {
-    position: fixed;
-    left: 0;
-    top: 0;
-    width: 100%;
-    max-width: 100%;
-    margin: 0;
-    padding: 0;
+  body:has([data-print-modal="a4"]) [data-print-modal="a4"] {
+    display: block !important;
+    position: static !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+    margin: 0 !important;
+    padding: 0 !important;
     background: #ffffff !important;
     color: #0f172a !important;
   }
 
-  /* Mode Cetak Laporan Keuangan, Kartu Stok, Pembelian, Buku Besar, Neraca, Arus Kas, Piutang & Hutang A4 */
-  #printable-finance-report,
-  #printable-stock-card,
-  #printable-purchases-report,
-  #printable-ledger-report,
-  #printable-balance-sheet,
-  #printable-cash-flow,
-  #printable-ar-settlement,
-  #printable-ap-report {
+  body:has([data-print-modal="a4"]) [data-print-modal="a4"] .overflow-x-auto,
+  body:has([data-print-modal="a4"]) [data-print-modal="a4"] .overflow-y-auto,
+  body:has([data-print-modal="a4"]) [data-print-modal="a4"] .overflow-hidden {
+    overflow: visible !important;
+    max-height: none !important;
+  }
+
+  /* =========================================================================
+     3. MODE CETAK LAPORAN HALAMAN PENUH A4 (saat tidak ada modal cetak terbuka)
+     ========================================================================= */
+  body:not(:has([data-print-modal="a4"])):not(:has(#printable-receipt)) :is(
+    #printable-finance-report,
+    #printable-stock-card,
+    #printable-purchases-report,
+    #printable-transactions-report,
+    #printable-ledger-report,
+    #printable-balance-sheet,
+    #printable-cash-flow,
+    #printable-coa-report,
+    #printable-journals-report,
+    #printable-ar-billing,
+    #printable-ar-payments,
+    #printable-ar-settlement,
+    #printable-ap-report,
+    #printable-ap-payments,
+    #printable-procurement-report,
+    #printable-online-orders-report
+  ) {
     display: block !important;
     visibility: visible !important;
     position: static !important;
@@ -164,5 +240,27 @@ a {
     overflow: visible !important;
     background: #ffffff !important;
     color: #0f172a !important;
+  }
+
+  body:not(:has([data-print-modal="a4"])):not(:has(#printable-receipt)) :is(
+    #printable-finance-report,
+    #printable-stock-card,
+    #printable-purchases-report,
+    #printable-transactions-report,
+    #printable-ledger-report,
+    #printable-balance-sheet,
+    #printable-cash-flow,
+    #printable-coa-report,
+    #printable-journals-report,
+    #printable-ar-billing,
+    #printable-ar-payments,
+    #printable-ar-settlement,
+    #printable-ap-report,
+    #printable-ap-payments,
+    #printable-procurement-report,
+    #printable-online-orders-report
+  ) :is(.overflow-x-auto, .overflow-y-auto, .overflow-hidden) {
+    overflow: visible !important;
+    max-height: none !important;
   }
 }
