@@ -1,6 +1,13 @@
 'use client';
 
-import { useEffect, useMemo, useState, type ComponentType, type ReactNode } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type ComponentType,
+  type ReactNode,
+} from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
@@ -211,6 +218,9 @@ function DashboardShellContent({
   const { pendingHref, startNavigation } = useNavigationProgress();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [customizationModalOpen, setCustomizationModalOpen] = useState(false);
+  const handleCloseCustomizationModal = useCallback(() => {
+    setCustomizationModalOpen(false);
+  }, []);
   const [loggingOut, setLoggingOut] = useState(false);
   const [financeOpen, setFinanceOpen] = useState(pathname.startsWith('/finance'));
   const [incomingOrderCount, setIncomingOrderCount] = useState(0);
@@ -234,11 +244,7 @@ function DashboardShellContent({
   const visibleNavItems = useMemo(() => {
     return NAV_ITEMS.filter((item) => {
       if (!item.roles.includes(canonicalRole)) return false;
-      if (
-        item.href === '/ingredients' &&
-        !businessProfile.showRecipesAndMaterials &&
-        canonicalRole !== 'produksi'
-      ) {
+      if (item.href === '/ingredients' && !businessProfile.showRecipesAndMaterials) {
         return false;
       }
       if (item.href === '/online-orders' && !businessProfile.showOnlineOrders) {
@@ -672,7 +678,7 @@ function DashboardShellContent({
         storeName={storeName}
         userEmail={userEmail}
         currentBusinessType={resolvedBusinessType}
-        onClose={() => setCustomizationModalOpen(false)}
+        onClose={handleCloseCustomizationModal}
       />
 
       {/* Mobile Bottom Navigation */}

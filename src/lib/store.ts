@@ -122,7 +122,7 @@ export async function requireStoreRole(
 ): Promise<ActiveStoreContext> {
   const ctx = await getActiveStoreContext();
   if (!allowedRoles.includes(ctx.role)) {
-    redirect(getDefaultRouteForRole(ctx.role));
+    redirect(getDefaultRouteForRole(ctx.role, ctx.store.business_type));
   }
   return ctx;
 }

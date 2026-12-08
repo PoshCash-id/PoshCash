@@ -31,11 +31,12 @@ export default async function ProcurementPage() {
   const supabase = await createClient();
   const todayIso = getWibDateString();
   const isOwner = role === 'owner';
+  const businessProfile = getBusinessProfile(store.business_type);
 
   const [
     { data: suppliers },
     { data: products },
-    { data: ingredients },
+    ingredientsRes,
     { data: requests, error: prErr },
     { data: distributions, error: distErr },
     poRes,
@@ -53,14 +54,16 @@ export default async function ProcurementPage() {
       .eq('store_id', store.id)
       .eq('is_active', true)
       .order('name', { ascending: true })
-      .limit(200),
-    supabase
-      .from('ingredients')
-      .select('id, name, base_unit, unit_cost')
-      .eq('store_id', store.id)
-      .eq('is_active', true)
-      .order('name', { ascending: true })
-      .limit(200),
+      .limit(1000),
+    businessProfile.showRecipesAndMaterials
+      ? supabase
+          .from('ingredients')
+          .select('id, name, base_unit, unit_cost')
+          .eq('store_id', store.id)
+          .eq('is_active', true)
+          .order('name', { ascending: true })
+          .limit(1000)
+      : Promise.resolve({ data: [], error: null }),
     supabase
       .from('procurement_requests')
       .select('*')
@@ -91,7 +94,7 @@ export default async function ProcurementPage() {
       : Promise.resolve({ data: [], error: null }),
   ]);
 
-  const businessProfile = getBusinessProfile(store.business_type);
+  const ingredients = ingredientsRes.data;
   const catalog: CatalogOption[] = [
     ...(businessProfile.showRecipesAndMaterials
       ? (

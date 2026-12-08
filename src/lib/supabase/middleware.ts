@@ -1,6 +1,7 @@
 import { createServerClient, type CookieOptions } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
-import { canAccessPath, getDefaultRouteForRole } from '@/lib/rbac';
+import { canAccessPath, getDefaultRouteForRole, normalizeRole } from '@/lib/rbac';
+import { getBusinessTypeCookieName } from '@/lib/business-profile';
 import type { Database } from '@/types/database';
 
 const AUTH_ROUTES = ['/login', '/register'];
@@ -125,7 +126,24 @@ export async function updateSession(request: NextRequest) {
       return supabaseResponse;
     }
 
-    const defaultHome = getDefaultRouteForRole(activeMembership.role);
+    let storeBusinessType: string | null = null;
+    if (normalizeRole(activeMembership.role) === 'produksi') {
+      const cookieBt = request.cookies.get(
+        getBusinessTypeCookieName(activeMembership.store_id)
+      )?.value;
+      if (cookieBt) {
+        storeBusinessType = cookieBt;
+      } else {
+        const { data: storeRow } = await supabase
+          .from('stores')
+          .select('business_type')
+          .eq('id', activeMembership.store_id)
+          .maybeSingle();
+        storeBusinessType = storeRow?.business_type ?? null;
+      }
+    }
+
+    const defaultHome = getDefaultRouteForRole(activeMembership.role, storeBusinessType);
 
     // Jika membuka auth route, root '/', '/onboarding', atau '/account-disabled' padahal akun aktif -> arahkan ke beranda perannya
     if (

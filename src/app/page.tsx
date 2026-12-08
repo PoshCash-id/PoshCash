@@ -1,6 +1,8 @@
+import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
-import { getDefaultRouteForRole } from '@/lib/rbac';
+import { getDefaultRouteForRole, normalizeRole } from '@/lib/rbac';
+import { getBusinessTypeCookieName } from '@/lib/business-profile';
 
 export default async function HomePage() {
   const supabase = await createClient();
@@ -27,5 +29,20 @@ export default async function HomePage() {
     redirect('/account-disabled');
   }
 
-  redirect(getDefaultRouteForRole(activeMembership.role));
+  let storeBusinessType: string | null = null;
+  if (normalizeRole(activeMembership.role) === 'produksi') {
+    const { data: storeRow } = await supabase
+      .from('stores')
+      .select('business_type')
+      .eq('id', activeMembership.store_id)
+      .maybeSingle();
+    storeBusinessType = storeRow?.business_type ?? null;
+    if (!storeBusinessType) {
+      const cookieStore = await cookies();
+      storeBusinessType =
+        cookieStore.get(getBusinessTypeCookieName(activeMembership.store_id))?.value ?? null;
+    }
+  }
+
+  redirect(getDefaultRouteForRole(activeMembership.role, storeBusinessType));
 }

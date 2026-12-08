@@ -256,6 +256,11 @@ export function BalanceSheetManager({
                   ? 'SEIMBANG (Aset = Liabilitas + Ekuitas)'
                   : `SELISIH ${formatRupiah(report.difference)}`,
               },
+              {
+                label: 'Catatan Persediaan (1201)',
+                value:
+                  'Opening & Closing akun 1201 menggunakan snapshot persediaan aktual saat ini (stok aktif x HPP/harga beli).',
+              },
             ],
             columns: [
               { header: 'Kelompok', key: 'bagian', width: 22 },
@@ -817,6 +822,17 @@ export function BalanceSheetManager({
               </div>
             </div>
           )}
+
+          {/* Catatan Kaki Akuntansi Persediaan (Tampil di Layar & Cetakan A4) */}
+          <div className="rounded-xl border border-slate-200/90 bg-slate-50/75 px-4 py-3 text-[11px] leading-relaxed text-slate-600 print:border-slate-300 print:bg-white print:text-slate-700">
+            <strong className="text-slate-800">* Catatan Akun Persediaan (1201):</strong> Nilai
+            Persediaan Barang &amp; Bahan Baku (kode <span className="font-mono">1201</span>) pada
+            kolom <em>Opening Balance</em> maupun <em>Closing Balance</em> dihitung menggunakan
+            snapshot stok aktual saat ini (stok aktif &times; HPP/harga beli), sehingga kolom{' '}
+            <em>Mutasi Periode</em> untuk akun <span className="font-mono">1201</span> tampil Rp0
+            dan <em>Opening Balance</em> historis dapat menunjukkan selisih saat dibandingkan
+            terhadap tanggal lampau.
+          </div>
 
           <PrintDocumentFooter store={store} />
         </div>

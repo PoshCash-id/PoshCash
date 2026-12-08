@@ -151,7 +151,8 @@ export function PurchaseFormModal({
   }
 
   function handleAddLine() {
-    const type: PurchaseItemType = products.length > 0 ? 'product' : 'ingredient';
+    const type: PurchaseItemType =
+      products.length > 0 || !allowIngredientPurchase ? 'product' : 'ingredient';
     const id = type === 'product' ? (products[0]?.id ?? '') : (ingredients[0]?.id ?? '');
     const cost =
       type === 'product'

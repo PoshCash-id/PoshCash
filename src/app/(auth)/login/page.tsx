@@ -4,7 +4,7 @@ import { useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { Mail, Lock, Loader2, AlertCircle, Eye, EyeOff, ArrowRight } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
-import { getDefaultRouteForRole } from '@/lib/rbac';
+import { getDefaultRouteForRole, normalizeRole } from '@/lib/rbac';
 import { AuthMinimalBackdrop } from '@/components/auth/AuthMinimalBackdrop';
 
 function mapAuthError(message: string): string {
@@ -63,7 +63,17 @@ export default function LoginPage() {
           return;
         }
 
-        window.location.assign(getDefaultRouteForRole(activeMembership.role));
+        let storeBusinessType: string | null = null;
+        if (normalizeRole(activeMembership.role) === 'produksi') {
+          const { data: storeRow } = await supabase
+            .from('stores')
+            .select('business_type')
+            .eq('id', activeMembership.store_id)
+            .maybeSingle();
+          storeBusinessType = storeRow?.business_type ?? null;
+        }
+
+        window.location.assign(getDefaultRouteForRole(activeMembership.role, storeBusinessType));
       }
     } catch {
       setError('Terjadi gangguan jaringan. Silakan coba lagi.');

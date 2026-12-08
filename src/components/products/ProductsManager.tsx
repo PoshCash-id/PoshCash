@@ -20,7 +20,6 @@ import {
   SlidersHorizontal,
   X,
 } from 'lucide-react';
-import { createClient } from '@/lib/supabase/client';
 import { formatNumber, formatPercent, formatRupiah } from '@/lib/format';
 import { getBusinessProfile, type BusinessType } from '@/lib/business-profile';
 import type { Category, Product, StoreRole } from '@/types/database';
@@ -48,6 +47,8 @@ export function ProductsManager({
 }: ProductsManagerProps) {
   const canManage = role === 'owner' || role === 'admin';
   const businessProfile = getBusinessProfile(businessType);
+  const itemLabel = businessProfile.terms.itemSingular;
+  const itemLabelLower = itemLabel.toLowerCase();
 
   const [categories, setCategories] = useState<Category[]>(initialCategories);
   const [products, setProducts] = useState<Product[]>(initialProducts);
@@ -131,28 +132,40 @@ export function ProductsManager({
 
   async function handleSoftDelete(product: Product) {
     const confirmed = window.confirm(
-      `Hapus produk "${product.name}" dari daftar jual? Riwayat transaksi lama tetap aman.`
+      `Hapus ${itemLabelLower} "${product.name}" dari daftar jual? Riwayat transaksi lama tetap aman.`
     );
     if (!confirmed) return;
 
     setDeletingId(product.id);
     try {
-      const supabase = createClient();
-      const { error } = await supabase
-        .from('products')
-        .update({ is_active: false })
-        .eq('id', product.id)
-        .eq('store_id', storeId);
+      const res = await fetch(
+        `/api/products/${product.id}?store_id=${encodeURIComponent(storeId)}`,
+        {
+          method: 'DELETE',
+          credentials: 'same-origin',
+        }
+      );
+      const payload = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        error?: string;
+        code?: string;
+      };
 
-      if (error) {
-        notify('error', `Gagal menghapus produk: ${error.message}`);
+      if (res.status === 403 && payload.code === 'SUBSCRIPTION_EXPIRED') {
+        notify('error', payload.error || 'Masa trial / langganan telah berakhir. Mengalihkan...');
+        window.location.reload();
+        return;
+      }
+
+      if (!res.ok || !payload.ok) {
+        notify('error', `Gagal menghapus ${itemLabelLower}: ${payload.error || 'Terjadi kesalahan.'}`);
         return;
       }
 
       setProducts((prev) => prev.filter((p) => p.id !== product.id));
-      notify('success', `Produk "${product.name}" berhasil dinonaktifkan.`);
+      notify('success', `${itemLabel} "${product.name}" berhasil dinonaktifkan.`);
     } catch {
-      notify('error', 'Terjadi kesalahan saat menghapus produk.');
+      notify('error', `Terjadi kesalahan saat menghapus ${itemLabelLower}.`);
     } finally {
       setDeletingId(null);
     }
@@ -248,7 +261,8 @@ export function ProductsManager({
 
       {!canManage && (
         <div className="rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-xs text-blue-800">
-          Anda masuk sebagai <strong>Kasir</strong> (hanya lihat). Hubungi Owner/Admin untuk menambah produk atau restock.
+          Anda masuk sebagai <strong>Kasir</strong> (hanya lihat). Hubungi Owner/Admin untuk
+          menambah {itemLabelLower} atau restock.
         </div>
       )}
 
@@ -310,11 +324,11 @@ export function ProductsManager({
         <div className="rounded-2xl bg-white border border-dashed border-slate-300 p-10 text-center">
           <Package className="mx-auto h-10 w-10 text-slate-400" />
           <h2 className="mt-3 text-base font-bold text-slate-900">
-            {products.length === 0 ? 'Belum Ada Produk' : 'Produk Tidak Ditemukan'}
+            {products.length === 0 ? `Belum Ada ${itemLabel}` : `${itemLabel} Tidak Ditemukan`}
           </h2>
           <p className="mt-1 text-sm text-slate-600">
             {products.length === 0
-              ? 'Klik tombol "Tambah Produk" di atas untuk mulai mengisi katalog toko Anda.'
+              ? `Klik tombol "${businessProfile.terms.addItemLabel}" di atas untuk mulai mengisi katalog toko Anda.`
               : 'Coba ubah kata kunci pencarian atau filter kategori.'}
           </p>
         </div>
@@ -325,7 +339,7 @@ export function ProductsManager({
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="border-b border-slate-100 bg-slate-50/70 text-xs font-semibold text-slate-600">
-                  <th className="px-4 py-3">Produk &amp; SKU</th>
+                  <th className="px-4 py-3">{itemLabel} &amp; SKU</th>
                   <th className="px-4 py-3">Kategori</th>
                   <th className="px-4 py-3 text-right">Modal (HPP)</th>
                   <th className="px-4 py-3 text-right">Harga Jual</th>
@@ -414,7 +428,7 @@ export function ProductsManager({
                                 setShowProductModal(true);
                               }}
                               className="rounded-lg border border-slate-200 p-1.5 text-slate-600 hover:bg-slate-100"
-                              title="Edit Produk"
+                              title={`Edit ${itemLabel}`}
                             >
                               <Pencil className="h-3.5 w-3.5" />
                             </button>
@@ -423,7 +437,7 @@ export function ProductsManager({
                               onClick={() => handleSoftDelete(product)}
                               disabled={deletingId === product.id}
                               className="rounded-lg border border-red-200 p-1.5 text-red-600 hover:bg-red-50 disabled:opacity-50"
-                              title="Hapus Produk"
+                              title={`Hapus ${itemLabel}`}
                             >
                               {deletingId === product.id ? (
                                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -551,6 +565,7 @@ export function ProductsManager({
           userId={userId}
           categories={categories}
           editingProduct={editingProduct}
+          itemLabel={itemLabel}
           onClose={() => {
             setShowProductModal(false);
             setEditingProduct(null);
@@ -558,10 +573,10 @@ export function ProductsManager({
           onSaved={(saved, isEdit) => {
             if (isEdit) {
               setProducts((prev) => prev.map((p) => (p.id === saved.id ? saved : p)));
-              notify('success', `Produk "${saved.name}" berhasil diperbarui.`);
+              notify('success', `${itemLabel} "${saved.name}" berhasil diperbarui.`);
             } else {
               setProducts((prev) => [saved, ...prev]);
-              notify('success', `Produk "${saved.name}" berhasil ditambahkan.`);
+              notify('success', `${itemLabel} "${saved.name}" berhasil ditambahkan.`);
             }
             setShowProductModal(false);
             setEditingProduct(null);

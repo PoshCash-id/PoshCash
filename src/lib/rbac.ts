@@ -1,4 +1,5 @@
 import type { CanonicalStoreRole, StoreRole } from '@/types/database';
+import { getBusinessProfile, type BusinessType } from '@/lib/business-profile';
 
 export const CANONICAL_ROLES: CanonicalStoreRole[] = ['owner', 'kasir', 'produksi'];
 
@@ -27,11 +28,21 @@ export function isProduksiRole(role: StoreRole | string | null | undefined): boo
 
 /**
  * Halaman utama default saat user berhasil login atau membuka '/'.
+ * Jika peran adalah 'produksi' pada profil usaha non-resep (Ritel / Umum),
+ * diarahkan ke Pengadaan & Distribusi (/purchases/procurement) alih-alih /ingredients.
  */
-export function getDefaultRouteForRole(role: StoreRole | string | null | undefined): string {
+export function getDefaultRouteForRole(
+  role: StoreRole | string | null | undefined,
+  businessType?: BusinessType | string | null
+): string {
   const canonical = normalizeRole(role);
   if (canonical === 'owner') return '/dashboard';
-  if (canonical === 'produksi') return '/ingredients';
+  if (canonical === 'produksi') {
+    if (businessType && !getBusinessProfile(businessType).showRecipesAndMaterials) {
+      return '/purchases/procurement';
+    }
+    return '/ingredients';
+  }
   return '/pos';
 }
 

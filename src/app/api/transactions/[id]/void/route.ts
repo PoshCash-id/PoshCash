@@ -15,18 +15,6 @@ export async function POST(
     const { id } = await context.params;
     const supabase = await createClient();
 
-    const {
-      data: { user },
-      error: authError,
-    } = await supabase.auth.getUser();
-
-    if (authError || !user) {
-      return NextResponse.json(
-        { error: 'Sesi login berakhir. Silakan login kembali.', code: 'UNAUTHORIZED' },
-        { status: 401 }
-      );
-    }
-
     const body = (await request.json().catch(() => ({}))) as VoidRequestBody;
     const storeId = (body.store_id ?? '').trim();
     const voidReason = (body.void_reason ?? '').trim();

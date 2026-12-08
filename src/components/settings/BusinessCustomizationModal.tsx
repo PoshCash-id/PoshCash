@@ -1,12 +1,13 @@
 'use client';
 
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   X,
   SlidersHorizontal,
   MessageCircle,
   CheckCircle2,
   AlertCircle,
+  AlertTriangle,
   Copy,
   Check,
   Loader2,
@@ -36,6 +37,24 @@ interface BusinessCustomizationModalProps {
 
 const LOCAL_STORAGE_KEY = 'business_customization_requests';
 
+const REQUEST_STATUS_META: Record<
+  BusinessCustomizationRequest['status'],
+  { label: string; badgeClass: string }
+> = {
+  submitted: {
+    label: 'Terkirim',
+    badgeClass: 'border-amber-200 bg-amber-50 text-amber-800',
+  },
+  reviewed: {
+    label: 'Ditinjau',
+    badgeClass: 'border-blue-200 bg-blue-50 text-blue-800',
+  },
+  completed: {
+    label: 'Selesai',
+    badgeClass: 'border-emerald-200 bg-emerald-50 text-emerald-800',
+  },
+};
+
 export function BusinessCustomizationModal({
   open,
   storeId,
@@ -63,13 +82,38 @@ export function BusinessCustomizationModal({
     whatsappUrl: string;
     whatsappMessage: string;
     storageMode: 'supabase' | 'local_fallback';
+    fallbackReason?: string | null;
   } | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  const onCloseRef = useRef(onClose);
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
+  const currentProfileLabelRef = useRef(currentProfile.label);
+  useEffect(() => {
+    currentProfileLabelRef.current = currentProfile.label;
+  }, [currentProfile.label]);
+
+  // Efek 1: Escape key listener terpisah agar re-render parent tidak me-reset state form/submittedRecord
   useEffect(() => {
     if (!open) return;
-    setTargetOption(currentProfile.label);
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === 'Escape') onCloseRef.current();
+    }
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [open]);
+
+  // Efek 2: Reset & muat riwayat hanya saat modal dibuka atau storeId berubah
+  useEffect(() => {
+    if (!open) return;
+    setTargetOption(currentProfileLabelRef.current);
     setSubmittedRecord(null);
+    setShowHistory(false);
     setError(null);
 
     let cancelled = false;
@@ -99,15 +143,10 @@ export function BusinessCustomizationModal({
     }
     void loadHistory();
 
-    function onKeyDown(e: KeyboardEvent) {
-      if (e.key === 'Escape') onClose();
-    }
-    window.addEventListener('keydown', onKeyDown);
     return () => {
       cancelled = true;
-      window.removeEventListener('keydown', onKeyDown);
     };
-  }, [open, storeId, currentProfile.label, onClose]);
+  }, [open, storeId]);
 
   const effectiveTargetBusiness = useMemo(() => {
     if (targetOption === 'Bidang Usaha Lainnya') {
@@ -159,7 +198,56 @@ export function BusinessCustomizationModal({
         storageMode?: 'supabase' | 'local_fallback';
         request?: BusinessCustomizationRequest;
         error?: string;
+        code?: string;
       };
+
+      if (res.status === 403 && json.code === 'SUBSCRIPTION_EXPIRED') {
+        setError(json.error || 'Masa trial / langganan telah berakhir. Mengalihkan...');
+        window.location.reload();
+        return;
+      }
+
+      if (!res.ok) {
+        if (json.error && res.status >= 400 && res.status < 500) {
+          setError(json.error);
+          return;
+        }
+        // Gangguan server (5xx / non-JSON): tetap simpan lokal agar pesan WA tidak hilang, tapi beri peringatan eksplisit
+        const waParams = {
+          storeName,
+          storeId,
+          userEmail,
+          currentBusinessLabel: currentProfile.label,
+          targetBusiness: effectiveTargetBusiness,
+          needs: selectedNeeds,
+          notes: notes.trim(),
+          contactPhone: contactPhone.trim() || undefined,
+        };
+        const fallbackRecord: BusinessCustomizationRequest = {
+          id: `req-${Date.now()}`,
+          store_id: storeId,
+          current_business_type: currentBusinessType,
+          target_business_type: effectiveTargetBusiness,
+          requested_needs: selectedNeeds,
+          notes: notes.trim() || null,
+          contact_phone: contactPhone.trim() || null,
+          status: 'submitted',
+          created_by_email: userEmail,
+          created_at: new Date().toISOString(),
+        };
+        const nextHistory = [fallbackRecord, ...history].slice(0, 20);
+        setHistory(nextHistory);
+        writeStoreCollection(storeId, LOCAL_STORAGE_KEY, nextHistory);
+        setSubmittedRecord({
+          record: fallbackRecord,
+          whatsappUrl: buildBusinessCustomizationWhatsAppUrl(waParams),
+          whatsappMessage: buildBusinessCustomizationWhatsAppMessage(waParams),
+          storageMode: 'local_fallback',
+          fallbackReason:
+            json.error || `Server mengembalikan respons HTTP ${res.status}`,
+        });
+        return;
+      }
 
       const record: BusinessCustomizationRequest = json.request ?? {
         id: `req-${Date.now()}`,
@@ -173,11 +261,6 @@ export function BusinessCustomizationModal({
         created_by_email: userEmail,
         created_at: new Date().toISOString(),
       };
-
-      if (!res.ok && json.error) {
-        setError(json.error);
-        return;
-      }
 
       const mode = json.storageMode ?? 'local_fallback';
       const nextHistory = [record, ...history.filter((h) => h.id !== record.id)].slice(0, 20);
@@ -204,9 +287,13 @@ export function BusinessCustomizationModal({
         whatsappUrl,
         whatsappMessage,
         storageMode: mode,
+        fallbackReason:
+          mode === 'local_fallback'
+            ? 'Tabel riwayat penyesuaian di server belum aktif — data disimpan sementara di browser ini.'
+            : null,
       });
     } catch {
-      // Tetap susun pesan WhatsApp agar pengguna tidak terblokir gangguan jaringan
+      // Tetap susun pesan WhatsApp agar pengguna tidak terblokir gangguan jaringan, disertai peringatan eksplisit
       const waParams = {
         storeName,
         storeId,
@@ -238,6 +325,8 @@ export function BusinessCustomizationModal({
         whatsappUrl: buildBusinessCustomizationWhatsAppUrl(waParams),
         whatsappMessage: buildBusinessCustomizationWhatsAppMessage(waParams),
         storageMode: 'local_fallback',
+        fallbackReason:
+          'Gangguan koneksi jaringan saat menyimpan ke server — data disimpan sementara di browser ini.',
       });
     } finally {
       setSubmitting(false);
@@ -321,36 +410,91 @@ export function BusinessCustomizationModal({
 
           {showHistory ? (
             <div className="space-y-2.5">
-              {history.map((item) => (
-                <div
-                  key={item.id}
-                  className="rounded-xl border border-slate-200/90 bg-white p-3.5 space-y-1.5 text-xs"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-bold text-slate-900">{item.target_business_type}</span>
-                    <span className="text-[11px] text-slate-500">
-                      {formatDateTimeWIB(item.created_at)}
-                    </span>
-                  </div>
-                  {item.requested_needs.length > 0 && (
-                    <div className="flex flex-wrap gap-1">
-                      {item.requested_needs.map((need) => (
-                        <span
-                          key={need}
-                          className="rounded-md bg-emerald-50 border border-emerald-100 px-2 py-0.5 text-[10px] font-medium text-emerald-800"
-                        >
-                          {need}
+              {history.map((item) => {
+                const statusMeta =
+                  REQUEST_STATUS_META[item.status] ?? REQUEST_STATUS_META.submitted;
+                const resendWaUrl = buildBusinessCustomizationWhatsAppUrl({
+                  storeName,
+                  storeId,
+                  userEmail: item.created_by_email || userEmail,
+                  currentBusinessLabel: getBusinessProfile(item.current_business_type).label,
+                  targetBusiness: item.target_business_type,
+                  needs: item.requested_needs ?? [],
+                  notes: item.notes ?? '',
+                  contactPhone: item.contact_phone ?? undefined,
+                });
+
+                return (
+                  <div
+                    key={item.id}
+                    className="rounded-xl border border-slate-200/90 bg-white p-3.5 space-y-2 text-xs"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="font-bold text-slate-900">
+                          {item.target_business_type}
                         </span>
-                      ))}
+                        <span
+                          className={`inline-flex items-center rounded-md border px-2 py-0.5 text-[10px] font-semibold ${statusMeta.badgeClass}`}
+                        >
+                          {statusMeta.label}
+                        </span>
+                      </div>
+                      <span className="text-[11px] text-slate-500">
+                        {formatDateTimeWIB(item.created_at)}
+                      </span>
                     </div>
-                  )}
-                  {item.notes && <p className="text-slate-600 leading-relaxed">{item.notes}</p>}
-                </div>
-              ))}
+                    {item.requested_needs.length > 0 && (
+                      <div className="flex flex-wrap gap-1">
+                        {item.requested_needs.map((need) => (
+                          <span
+                            key={need}
+                            className="rounded-md bg-emerald-50 border border-emerald-100 px-2 py-0.5 text-[10px] font-medium text-emerald-800"
+                          >
+                            {need}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                    {item.notes && <p className="text-slate-600 leading-relaxed">{item.notes}</p>}
+                    <div className="flex items-center justify-between gap-2 pt-1 border-t border-slate-100">
+                      <span className="text-[11px] text-slate-400 truncate">
+                        {item.contact_phone ? `PIC: ${item.contact_phone}` : item.created_by_email}
+                      </span>
+                      <a
+                        href={resendWaUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-100 shrink-0"
+                      >
+                        <MessageCircle className="h-3 w-3" />
+                        Kirim Ulang WA
+                      </a>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           ) : submittedRecord ? (
             /* Konfirmasi & Tombol WhatsApp Admin */
             <div className="space-y-4">
+              {submittedRecord.storageMode === 'local_fallback' && (
+                <div className="flex items-start gap-2.5 rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-3 text-xs text-amber-900">
+                  <AlertTriangle className="h-4 w-4 text-amber-600 shrink-0 mt-0.5" />
+                  <div className="space-y-0.5">
+                    <p className="font-semibold">
+                      Belum Tersimpan ke Server (Mode Penyimpanan Lokal)
+                    </p>
+                    <p className="text-[11px] text-amber-800 leading-relaxed">
+                      {submittedRecord.fallbackReason ||
+                        'Data sementara disimpan di browser ini.'}{' '}
+                      Pastikan Anda tetap menekan tombol <strong>Kirim via WhatsApp Admin</strong>{' '}
+                      di bawah agar permintaan langsung diterima tim PoshCash.
+                    </p>
+                  </div>
+                </div>
+              )}
+
               <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 space-y-2">
                 <div className="flex items-start gap-2.5">
                   <CheckCircle2 className="h-5 w-5 text-emerald-600 shrink-0 mt-0.5" />
@@ -359,8 +503,9 @@ export function BusinessCustomizationModal({
                       Request Penyesuaian Siap Dikirim
                     </p>
                     <p className="text-xs text-emerald-800/90 mt-0.5 leading-relaxed">
-                      Ringkasan kebutuhan Anda telah dicatat. Klik tombol di bawah untuk langsung
-                      mengirimkan detail ini ke WhatsApp Admin PoshCash.
+                      {submittedRecord.storageMode === 'supabase'
+                        ? 'Ringkasan kebutuhan Anda telah tersimpan di server. Klik tombol di bawah untuk langsung mengirimkan detail ini ke WhatsApp Admin PoshCash.'
+                        : 'Ringkasan pesan WhatsApp sudah siap. Klik tombol di bawah untuk langsung mengirimkan detail ini ke WhatsApp Admin PoshCash.'}
                     </p>
                   </div>
                 </div>

@@ -18,12 +18,24 @@ import { formatDateID, formatNumber, formatRupiah } from '@/lib/format';
 import { getPlanDisplayName } from '@/lib/subscription';
 import { getBusinessProfile } from '@/lib/business-profile';
 
+function getWibTodayStartIso(): string {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Jakarta',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(new Date());
+  const y = parts.find((p) => p.type === 'year')?.value ?? '2026';
+  const m = parts.find((p) => p.type === 'month')?.value ?? '01';
+  const d = parts.find((p) => p.type === 'day')?.value ?? '01';
+  return `${y}-${m}-${d}T00:00:00+07:00`;
+}
+
 export default async function DashboardPage() {
   const { store, role, access } = await requireStoreRole(['owner']);
   const supabase = await createClient();
 
-  const todayStart = new Date();
-  todayStart.setHours(0, 0, 0, 0);
+  const todayStartIso = getWibTodayStartIso();
 
   const [{ data: products }, { data: todayTransactions }] = await Promise.all([
     supabase
@@ -36,7 +48,7 @@ export default async function DashboardPage() {
       .select('id, total_amount')
       .eq('store_id', store.id)
       .eq('status', 'completed')
-      .gte('created_at', todayStart.toISOString()),
+      .gte('created_at', todayStartIso),
   ]);
 
   const activeProducts = products ?? [];
@@ -48,6 +60,8 @@ export default async function DashboardPage() {
   const planLabel = getPlanDisplayName(access.planType, access.perTxFee);
   const isTrial = access.effectiveStatus === 'trial';
   const businessProfile = getBusinessProfile(store.business_type);
+  const itemLabel = businessProfile.terms.itemSingular;
+  const itemLabelLower = itemLabel.toLowerCase();
 
   const quickShortcuts = [
     {
@@ -132,7 +146,7 @@ export default async function DashboardPage() {
 
         <div className="rounded-2xl bg-white border border-slate-200/90 p-5 shadow-2xs">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-medium text-slate-500">Produk Aktif</span>
+            <span className="text-xs font-medium text-slate-500">{itemLabel} Aktif</span>
             <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
               <Package className="h-4 w-4" />
             </span>
@@ -163,7 +177,9 @@ export default async function DashboardPage() {
           >
             {formatNumber(lowStockProducts.length)}
           </p>
-          <p className="mt-1 text-xs text-slate-500">Produk dengan stok &le; minimal stok</p>
+          <p className="mt-1 text-xs text-slate-500">
+            {itemLabel} dengan stok &le; minimal stok
+          </p>
         </div>
 
         <Link
@@ -199,7 +215,7 @@ export default async function DashboardPage() {
             <div className="flex items-center gap-2">
               <AlertTriangle className="h-4 w-4 text-amber-600 shrink-0" />
               <h2 className="text-sm font-bold text-amber-900">
-                Perlu Segera Restock ({formatNumber(lowStockProducts.length)} produk)
+                Perlu Segera Restock ({formatNumber(lowStockProducts.length)} {itemLabelLower})
               </h2>
             </div>
             <Link
@@ -272,16 +288,18 @@ export default async function DashboardPage() {
           <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-100 text-slate-400">
             <Package className="h-6 w-6" />
           </div>
-          <h2 className="mt-3 text-base font-bold text-slate-900">Belum Ada Produk di Toko Anda</h2>
+          <h2 className="mt-3 text-base font-bold text-slate-900">
+            Belum Ada {itemLabel} di Toko Anda
+          </h2>
           <p className="mt-1 text-sm text-slate-600 max-w-md mx-auto">
-            Mulai dengan menambahkan kategori dan produk pertama Anda (beserta harga modal/HPP &amp;
-            stok awal).
+            Mulai dengan menambahkan kategori dan {itemLabelLower} pertama Anda (beserta harga
+            modal/HPP &amp; stok awal).
           </p>
           <Link
             href="/products"
             className="mt-4 inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700"
           >
-            Tambah Produk Pertama
+            {businessProfile.terms.addItemLabel} Pertama
             <ArrowRight className="h-4 w-4" />
           </Link>
         </div>

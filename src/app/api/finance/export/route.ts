@@ -56,18 +56,6 @@ function styleDataRow(row: ExcelJS.Row, colCount: number, isBold = false, fill?:
 export async function GET(request: Request) {
   try {
     const supabase = await createClient();
-    const {
-      data: { user },
-      error: authError,
-    } = await supabase.auth.getUser();
-
-    if (authError || !user) {
-      return NextResponse.json(
-        { error: 'Sesi login berakhir. Silakan login kembali.' },
-        { status: 401 }
-      );
-    }
-
     const { searchParams } = new URL(request.url);
     const storeId = (searchParams.get('store_id') ?? '').trim();
     const fromDate = (searchParams.get('from') ?? '').trim();
@@ -75,12 +63,12 @@ export async function GET(request: Request) {
     const category = (searchParams.get('category') ?? 'all').trim();
     const search = (searchParams.get('search') ?? '').trim();
 
-    if (!storeId || !/^\d{4}-\d{2}-\d{2}$/.test(fromDate) || !/^\d{4}-\d{2}-\d{2}$/.test(toDate)) {
-      return NextResponse.json({ error: 'Parameter ekspor tidak valid.' }, { status: 400 });
-    }
-
     const auth = await requireApiRole(supabase, storeId, ['owner']);
     if (!auth.ok) return auth.response;
+
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(fromDate) || !/^\d{4}-\d{2}-\d{2}$/.test(toDate)) {
+      return NextResponse.json({ error: 'Parameter ekspor tidak valid.' }, { status: 400 });
+    }
 
     let expensesQuery = supabase
       .from('expenses')

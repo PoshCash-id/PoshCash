@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import Link from 'next/link';
 import {
   BellRing,
   Plus,
@@ -20,6 +21,7 @@ import {
 } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { formatDateTimeWIB, formatNumber, formatRupiah } from '@/lib/format';
+import { getBusinessProfile } from '@/lib/business-profile';
 import type {
   CanonicalStoreRole,
   OnlineOrder,
@@ -78,6 +80,7 @@ export function OnlineOrdersManager({
   initialError,
 }: OnlineOrdersManagerProps) {
   const isOwner = role === 'owner';
+  const businessProfile = getBusinessProfile(store.business_type);
 
   const [orders, setOrders] = useState<OnlineOrder[]>(initialOrders);
   const [products, setProducts] = useState<Product[]>(initialProducts);
@@ -580,6 +583,25 @@ export function OnlineOrdersManager({
 
   return (
     <div className="space-y-5">
+      {/* Info Kontekstual bila Profil Usaha Non-F&B (Order Online disembunyikan dari navigasi utama) */}
+      {!businessProfile.showOnlineOrders && (
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-xs text-slate-700">
+          <span>
+            Profil usaha Anda saat ini adalah <strong>{businessProfile.label}</strong> (menu Order
+            Online tidak aktif di navigasi utama). Anda tetap dapat meninjau riwayat order lama atau
+            mengaktifkan profil F&amp;B di Pengaturan Toko.
+          </span>
+          {isOwner && (
+            <Link
+              href="/settings"
+              className="shrink-0 font-semibold text-emerald-700 hover:underline"
+            >
+              Atur Bidang Usaha &rarr;
+            </Link>
+          )}
+        </div>
+      )}
+
       {/* Header */}
       <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
         <div>

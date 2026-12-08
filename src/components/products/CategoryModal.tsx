@@ -2,7 +2,6 @@
 
 import { useState, type FormEvent } from 'react';
 import { X, Plus, Trash2, Loader2, Tag, AlertCircle } from 'lucide-react';
-import { createClient } from '@/lib/supabase/client';
 import type { Category } from '@/types/database';
 
 interface CategoryModalProps {
@@ -30,25 +29,35 @@ export function CategoryModal({ storeId, categories, onClose, onChanged }: Categ
 
     setSaving(true);
     try {
-      const supabase = createClient();
-      const { data, error: insertError } = await supabase
-        .from('categories')
-        .insert({ store_id: storeId, name: trimmed })
-        .select('*')
-        .single();
+      const res = await fetch('/api/categories', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify({ store_id: storeId, name: trimmed }),
+      });
+      const payload = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        category?: Category;
+        error?: string;
+        code?: string;
+      };
 
-      if (insertError) {
-        if (insertError.code === '23505') {
-          setError(`Kategori "${trimmed}" sudah ada.`);
-        } else {
-          setError(insertError.message);
-        }
+      if (res.status === 403 && payload.code === 'SUBSCRIPTION_EXPIRED') {
+        setError(payload.error || 'Masa trial / langganan telah berakhir. Mengalihkan...');
+        window.location.reload();
         return;
       }
 
-      const next = [...categories, data].sort((a, b) => a.name.localeCompare(b.name));
+      if (!res.ok || !payload.ok || !payload.category) {
+        setError(payload.error || 'Gagal menambahkan kategori.');
+        return;
+      }
+
+      const next = [...categories, payload.category].sort((a, b) =>
+        a.name.localeCompare(b.name)
+      );
       setName('');
-      onChanged(next, `Kategori "${data.name}" berhasil ditambahkan.`);
+      onChanged(next, `Kategori "${payload.category.name}" berhasil ditambahkan.`);
     } catch {
       setError('Gagal menambahkan kategori. Periksa koneksi Anda.');
     } finally {
@@ -59,21 +68,33 @@ export function CategoryModal({ storeId, categories, onClose, onChanged }: Categ
   async function handleDelete(category: Category) {
     setError(null);
     const confirmed = window.confirm(
-      `Hapus kategori "${category.name}"? Produk yang memakai kategori ini tidak akan terhapus.`
+      `Hapus kategori "${category.name}"? Item yang memakai kategori ini tidak akan terhapus.`
     );
     if (!confirmed) return;
 
     setDeletingId(category.id);
     try {
-      const supabase = createClient();
-      const { error: deleteError } = await supabase
-        .from('categories')
-        .delete()
-        .eq('id', category.id)
-        .eq('store_id', storeId);
+      const res = await fetch(
+        `/api/categories/${category.id}?store_id=${encodeURIComponent(storeId)}`,
+        {
+          method: 'DELETE',
+          credentials: 'same-origin',
+        }
+      );
+      const payload = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        error?: string;
+        code?: string;
+      };
 
-      if (deleteError) {
-        setError(deleteError.message);
+      if (res.status === 403 && payload.code === 'SUBSCRIPTION_EXPIRED') {
+        setError(payload.error || 'Masa trial / langganan telah berakhir. Mengalihkan...');
+        window.location.reload();
+        return;
+      }
+
+      if (!res.ok || !payload.ok) {
+        setError(payload.error || 'Gagal menghapus kategori.');
         return;
       }
 

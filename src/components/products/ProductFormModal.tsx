@@ -2,7 +2,6 @@
 
 import { useState, type FormEvent } from 'react';
 import { X, Loader2, AlertCircle, Package } from 'lucide-react';
-import { createClient } from '@/lib/supabase/client';
 import { formatPercent, formatRupiah } from '@/lib/format';
 import type { Category, Product } from '@/types/database';
 
@@ -11,6 +10,7 @@ interface ProductFormModalProps {
   userId: string;
   categories: Category[];
   editingProduct: Product | null;
+  itemLabel?: string;
   onClose: () => void;
   onSaved: (saved: Product, isEdit: boolean) => void;
 }
@@ -19,13 +19,14 @@ const COMMON_UNITS = ['pcs', 'cup', 'porsi', 'botol', 'bungkus', 'box', 'kg', 'l
 
 export function ProductFormModal({
   storeId,
-  userId,
   categories,
   editingProduct,
+  itemLabel = 'Produk',
   onClose,
   onSaved,
 }: ProductFormModalProps) {
   const isEdit = Boolean(editingProduct);
+  const itemLabelLower = itemLabel.toLowerCase();
 
   const [name, setName] = useState(editingProduct?.name ?? '');
   const [sku, setSku] = useState(editingProduct?.sku ?? '');
@@ -54,7 +55,7 @@ export function ProductFormModal({
     setError(null);
 
     if (!name.trim()) {
-      setError('Nama produk wajib diisi.');
+      setError(`Nama ${itemLabelLower} wajib diisi.`);
       return;
     }
 
@@ -69,74 +70,49 @@ export function ProductFormModal({
 
     setSaving(true);
     try {
-      const supabase = createClient();
+      const endpoint =
+        isEdit && editingProduct ? `/api/products/${editingProduct.id}` : '/api/products';
+      const method = isEdit && editingProduct ? 'PATCH' : 'POST';
 
-      if (isEdit && editingProduct) {
-        const { data, error: updateError } = await supabase
-          .from('products')
-          .update({
-            name: name.trim(),
-            sku: sku.trim() || null,
-            category_id: selectedCategory?.id ?? null,
-            category: selectedCategory?.name ?? 'Umum',
-            unit: unit.trim() || 'pcs',
-            cost_price: numericCost,
-            selling_price: numericSell,
-            min_stock: numericMinStock,
-          })
-          .eq('id', editingProduct.id)
-          .eq('store_id', storeId)
-          .select('*')
-          .single();
+      const res = await fetch(endpoint, {
+        method,
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify({
+          store_id: storeId,
+          name: name.trim(),
+          sku: sku.trim() || null,
+          category_id: selectedCategory?.id ?? null,
+          category: selectedCategory?.name ?? 'Umum',
+          unit: unit.trim() || 'pcs',
+          cost_price: numericCost,
+          selling_price: numericSell,
+          stock: numericStock,
+          min_stock: numericMinStock,
+        }),
+      });
 
-        if (updateError) {
-          setError(updateError.message);
-          return;
-        }
+      const payload = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        product?: Product;
+        error?: string;
+        code?: string;
+      };
 
-        onSaved(data, true);
-      } else {
-        const { data, error: insertError } = await supabase
-          .from('products')
-          .insert({
-            store_id: storeId,
-            name: name.trim(),
-            sku: sku.trim() || null,
-            category_id: selectedCategory?.id ?? null,
-            category: selectedCategory?.name ?? 'Umum',
-            unit: unit.trim() || 'pcs',
-            cost_price: numericCost,
-            selling_price: numericSell,
-            stock: numericStock,
-            min_stock: numericMinStock,
-            is_active: true,
-          })
-          .select('*')
-          .single();
-
-        if (insertError) {
-          setError(insertError.message);
-          return;
-        }
-
-        // Catat log stok awal bila stok awal > 0
-        if (numericStock > 0) {
-          await supabase.from('stock_logs').insert({
-            store_id: storeId,
-            product_id: data.id,
-            change_type: 'initial',
-            quantity_change: numericStock,
-            stock_before: 0,
-            stock_after: numericStock,
-            notes: 'Stok awal produk baru',
-            created_by: userId,
-          });
-        }
-
-        onSaved(data, false);
+      if (res.status === 403 && payload.code === 'SUBSCRIPTION_EXPIRED') {
+        setError(payload.error || 'Masa trial / langganan telah berakhir. Mengalihkan...');
+        window.location.reload();
+        return;
       }
+
+      if (!res.ok || !payload.ok || !payload.product) {
+        setError(payload.error || `Gagal menyimpan ${itemLabelLower}.`);
+        return;
+      }
+
+      onSaved(payload.product, Boolean(isEdit && editingProduct));
     } catch {
-      setError('Gagal menyimpan produk. Silakan coba lagi.');
+      setError(`Gagal menyimpan ${itemLabelLower}. Silakan coba lagi.`);
     } finally {
       setSaving(false);
     }
@@ -149,7 +125,7 @@ export function ProductFormModal({
           <div className="flex items-center gap-2">
             <Package className="h-5 w-5 text-emerald-600" />
             <h2 className="text-base font-bold text-slate-900">
-              {isEdit ? 'Edit Produk' : 'Tambah Produk Baru'}
+              {isEdit ? `Edit ${itemLabel}` : `Tambah ${itemLabel} Baru`}
             </h2>
           </div>
           <button
@@ -172,7 +148,7 @@ export function ProductFormModal({
 
           <div>
             <label className="block text-sm font-medium text-slate-700 mb-1">
-              Nama Produk <span className="text-red-500">*</span>
+              Nama {itemLabel} <span className="text-red-500">*</span>
             </label>
             <input
               type="text"
@@ -339,7 +315,7 @@ export function ProductFormModal({
               className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-60"
             >
               {saving && <Loader2 className="h-4 w-4 animate-spin" />}
-              {saving ? 'Menyimpan...' : isEdit ? 'Simpan Perubahan' : 'Simpan Produk'}
+              {saving ? 'Menyimpan...' : isEdit ? 'Simpan Perubahan' : `Simpan ${itemLabel}`}
             </button>
           </div>
         </form>

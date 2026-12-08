@@ -53,8 +53,13 @@ export function ProductOptionsModal({
         const json = (await res.json().catch(() => ({}))) as {
           options?: ProductOption[];
           error?: string;
+          code?: string;
         };
         if (!active) return;
+        if (res.status === 403 && json.code === 'SUBSCRIPTION_EXPIRED') {
+          window.location.reload();
+          return;
+        }
         if (!res.ok) {
           setError(json.error || 'Gagal memuat varian produk.');
           return;
@@ -129,7 +134,14 @@ export function ProductOptionsModal({
         ok?: boolean;
         options?: ProductOption[];
         error?: string;
+        code?: string;
       };
+
+      if (res.status === 403 && json.code === 'SUBSCRIPTION_EXPIRED') {
+        setError(json.error || 'Masa trial / langganan telah berakhir. Mengalihkan...');
+        window.location.reload();
+        return;
+      }
 
       if (!res.ok || !json.ok) {
         setError(json.error || 'Gagal menyimpan varian/modifier.');

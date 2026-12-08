@@ -2,7 +2,6 @@
 
 import { useEffect, useState, type FormEvent } from 'react';
 import { X, Loader2, AlertCircle, ArrowUpDown, History } from 'lucide-react';
-import { createClient } from '@/lib/supabase/client';
 import { formatDateTimeWIB, formatNumber } from '@/lib/format';
 import type { Product, StockLog } from '@/types/database';
 
@@ -40,20 +39,30 @@ export function StockAdjustModal({
   useEffect(() => {
     let active = true;
     async function loadLogs() {
-      const supabase = createClient();
-      const { data } = await supabase
-        .from('stock_logs')
-        .select('*')
-        .eq('store_id', storeId)
-        .eq('product_id', product.id)
-        .order('created_at', { ascending: false })
-        .limit(5);
-      if (active) {
-        setRecentLogs(data ?? []);
-        setLoadingLogs(false);
+      try {
+        const res = await fetch(
+          `/api/products/${product.id}/stock?store_id=${encodeURIComponent(storeId)}`,
+          { credentials: 'same-origin' }
+        );
+        const payload = (await res.json().catch(() => ({}))) as {
+          ok?: boolean;
+          logs?: StockLog[];
+          code?: string;
+        };
+        if (res.status === 403 && payload.code === 'SUBSCRIPTION_EXPIRED') {
+          window.location.reload();
+          return;
+        }
+        if (active && res.ok && Array.isArray(payload.logs)) {
+          setRecentLogs(payload.logs);
+        }
+      } catch {
+        // Abaikan jika gagal memuat riwayat singkat
+      } finally {
+        if (active) setLoadingLogs(false);
       }
     }
-    loadLogs();
+    void loadLogs();
     return () => {
       active = false;
     };
@@ -87,28 +96,43 @@ export function StockAdjustModal({
 
     setSaving(true);
     try {
-      const supabase = createClient();
       const defaultNote =
         mode === 'restock'
           ? `Restock +${quantityChange} ${product.unit}`
           : `Koreksi stok fisik (${product.stock} -> ${previewStockAfter} ${product.unit})`;
 
-      const { data, error: rpcError } = await supabase.rpc('adjust_product_stock', {
-        p_store_id: storeId,
-        p_product_id: product.id,
-        p_change_type: mode,
-        p_quantity_change: quantityChange,
-        p_notes: notes.trim() || defaultNote,
+      const res = await fetch(`/api/products/${product.id}/stock`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify({
+          store_id: storeId,
+          change_type: mode,
+          quantity_change: quantityChange,
+          notes: notes.trim() || defaultNote,
+        }),
       });
+      const payload = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        product?: Product;
+        error?: string;
+        code?: string;
+      };
 
-      if (rpcError) {
-        setError(rpcError.message);
+      if (res.status === 403 && payload.code === 'SUBSCRIPTION_EXPIRED') {
+        setError(payload.error || 'Masa trial / langganan telah berakhir. Mengalihkan...');
+        window.location.reload();
+        return;
+      }
+
+      if (!res.ok || !payload.ok || !payload.product) {
+        setError(payload.error || 'Gagal memperbarui stok.');
         return;
       }
 
       onAdjusted(
-        data,
-        `Stok "${product.name}" berhasil diperbarui menjadi ${formatNumber(data.stock)} ${product.unit}.`
+        payload.product,
+        `Stok "${product.name}" berhasil diperbarui menjadi ${formatNumber(payload.product.stock)} ${product.unit}.`
       );
     } catch {
       setError('Gagal memperbarui stok. Silakan coba lagi.');

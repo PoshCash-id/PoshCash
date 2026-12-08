@@ -1,12 +1,28 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
+import {
+  BUSINESS_TYPE_VALUES,
+  getBusinessTypeCookieName,
+  normalizeBusinessType,
+  type BusinessType,
+} from '@/lib/business-profile';
 
 interface CreateStoreBody {
   name?: string;
   address?: string | null;
   phone?: string | null;
+  business_type?: string | null;
   default_tax_rate?: number;
   receipt_footer?: string | null;
+}
+
+function isMissingBusinessTypeColumn(err: { code?: string; message?: string } | null): boolean {
+  if (!err) return false;
+  return (
+    err.code === '42703' ||
+    err.code === 'PGRST204' ||
+    /column .*business_type.* does not exist|schema cache/i.test(err.message ?? '')
+  );
 }
 
 export async function POST(request: Request) {
@@ -67,7 +83,19 @@ export async function POST(request: Request) {
       );
     }
 
-    // 4. Panggil RPC create_store_with_owner dengan sesi authenticated
+    let selectedBusinessType: BusinessType = 'fnb';
+    if (body.business_type !== undefined && body.business_type !== null && String(body.business_type).trim() !== '') {
+      const cleanBt = String(body.business_type).toLowerCase().trim();
+      if (!BUSINESS_TYPE_VALUES.includes(cleanBt as BusinessType)) {
+        return NextResponse.json(
+          { error: 'Pilihan bidang usaha tidak valid.', code: 'VALIDATION_ERROR' },
+          { status: 400 }
+        );
+      }
+      selectedBusinessType = cleanBt as BusinessType;
+    }
+
+    // 4. Panggil RPC create_store_with_owner dengan sesi authenticated (tanda tangan RPC tetap utuh)
     const { data: createdStore, error: rpcError } = await supabase.rpc('create_store_with_owner', {
       p_name: storeName,
       p_address: body.address?.trim() || null,
@@ -100,13 +128,55 @@ export async function POST(request: Request) {
       );
     }
 
-    return NextResponse.json(
+    // 5. Simpan business_type secara aditif segera setelah toko terbentuk
+    const createdStoreRecord = (createdStore ?? {}) as Record<string, unknown>;
+    const createdStoreId =
+      typeof createdStoreRecord.id === 'string' ? createdStoreRecord.id : null;
+    let finalStore: Record<string, unknown> = {
+      ...createdStoreRecord,
+      business_type: selectedBusinessType,
+    };
+    let businessTypeStorageMode: 'supabase' | 'cookie_fallback' = 'supabase';
+
+    if (createdStoreId) {
+      const { data: updatedStore, error: btErr } = await supabase
+        .from('stores')
+        .update({ business_type: selectedBusinessType })
+        .eq('id', createdStoreId)
+        .select('*')
+        .single();
+
+      if (!btErr && updatedStore) {
+        finalStore = {
+          ...(updatedStore as Record<string, unknown>),
+          business_type: normalizeBusinessType(
+            (updatedStore as { business_type?: string | null }).business_type
+          ),
+        };
+      } else if (isMissingBusinessTypeColumn(btErr)) {
+        businessTypeStorageMode = 'cookie_fallback';
+      }
+    }
+
+    const response = NextResponse.json(
       {
         ok: true,
-        store: createdStore,
+        store: finalStore,
+        businessTypeStorageMode,
       },
       { status: 201 }
     );
+
+    if (createdStoreId) {
+      response.cookies.set(getBusinessTypeCookieName(createdStoreId), selectedBusinessType, {
+        path: '/',
+        maxAge: 60 * 60 * 24 * 365,
+        sameSite: 'lax',
+        httpOnly: false,
+      });
+    }
+
+    return response;
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Terjadi kesalahan pada server.';
     return NextResponse.json(

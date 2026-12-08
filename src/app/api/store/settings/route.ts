@@ -234,6 +234,13 @@ export async function PATCH(request: Request) {
         finalBusinessType = normalizeBusinessType(savedStore.business_type);
       } else if (isMissingColumnError(btErr)) {
         businessTypeStorageMode = 'cookie_fallback';
+      } else if (btErr) {
+        return NextResponse.json(
+          {
+            error: `Profil utama tersimpan, namun gagal memperbarui bidang usaha: ${btErr.message}`,
+          },
+          { status: btErr.code === '42501' ? 403 : 400 }
+        );
       }
     }
 

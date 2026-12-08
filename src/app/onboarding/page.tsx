@@ -4,15 +4,22 @@ import { useEffect, useState, type FormEvent } from 'react';
 import {
   Building2,
   Phone,
-  FileText,
+  MapPin,
   Loader2,
   AlertCircle,
   CheckCircle2,
   LogOut,
   ArrowRight,
+  Check,
+  Briefcase,
 } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { getDefaultRouteForRole } from '@/lib/rbac';
+import {
+  BUSINESS_PROFILES,
+  BUSINESS_TYPE_VALUES,
+  type BusinessType,
+} from '@/lib/business-profile';
 import { AuthMinimalBackdrop } from '@/components/auth/AuthMinimalBackdrop';
 
 interface CreateStoreApiResponse {
@@ -25,13 +32,16 @@ interface CreateStoreApiResponse {
 
 export default function OnboardingPage() {
   const [storeName, setStoreName] = useState('');
-  const [businessNote, setBusinessNote] = useState('');
+  const [businessType, setBusinessType] = useState<BusinessType>('fnb');
+  const [storeAddress, setStoreAddress] = useState('');
   const [phone, setPhone] = useState('');
   const [checkingSession, setCheckingSession] = useState(true);
   const [userEmail, setUserEmail] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
+
+  const selectedProfile = BUSINESS_PROFILES[businessType];
 
   useEffect(() => {
     let active = true;
@@ -66,7 +76,18 @@ export default function OnboardingPage() {
           if (!activeMembership) {
             window.location.assign('/account-disabled');
           } else {
-            window.location.assign(getDefaultRouteForRole(activeMembership.role));
+            let storeBusinessType: string | null = null;
+            if (activeMembership.role === 'produksi') {
+              const { data: storeRow } = await supabase
+                .from('stores')
+                .select('business_type')
+                .eq('id', activeMembership.store_id)
+                .maybeSingle();
+              storeBusinessType = storeRow?.business_type ?? null;
+            }
+            window.location.assign(
+              getDefaultRouteForRole(activeMembership.role, storeBusinessType)
+            );
           }
           return;
         }
@@ -103,7 +124,8 @@ export default function OnboardingPage() {
         credentials: 'same-origin',
         body: JSON.stringify({
           name: storeName.trim(),
-          address: businessNote.trim() || null,
+          business_type: businessType,
+          address: storeAddress.trim() || null,
           phone: phone.trim() || null,
           default_tax_rate: 0,
           receipt_footer: 'Terima kasih atas kunjungan Anda!',
@@ -160,7 +182,7 @@ export default function OnboardingPage() {
 
   return (
     <AuthMinimalBackdrop
-      maxWidthClass="max-w-lg"
+      maxWidthClass="max-w-xl"
       title="Buat Toko Pertama Anda"
       subtitle="Akun Anda otomatis terdaftar sebagai Owner dengan masa uji coba gratis 14 hari."
       topSlot={
@@ -207,6 +229,59 @@ export default function OnboardingPage() {
 
       <form onSubmit={handleSubmit} className="space-y-4">
         <div>
+          <label className="flex items-center gap-1.5 text-xs font-semibold text-slate-700 mb-2">
+            <Briefcase className="h-3.5 w-3.5 text-emerald-600" />
+            <span>
+              Pilih Bidang Usaha <span className="text-red-500">*</span>
+            </span>
+          </label>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            {BUSINESS_TYPE_VALUES.map((bt) => {
+              const profile = BUSINESS_PROFILES[bt];
+              const active = businessType === bt;
+              return (
+                <button
+                  key={bt}
+                  type="button"
+                  onClick={() => setBusinessType(bt)}
+                  className={`text-left rounded-xl border p-3 transition-all ${
+                    active
+                      ? 'border-emerald-500 bg-emerald-50/70 ring-2 ring-emerald-500/15'
+                      : 'border-slate-200 bg-slate-50/40 hover:border-slate-300 hover:bg-white'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span
+                      className={`text-xs font-bold ${
+                        active ? 'text-emerald-900' : 'text-slate-800'
+                      }`}
+                    >
+                      {profile.label}
+                    </span>
+                    <span
+                      className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${
+                        active
+                          ? 'border-emerald-600 bg-emerald-600 text-white'
+                          : 'border-slate-300 bg-white'
+                      }`}
+                    >
+                      {active && <Check className="h-2.5 w-2.5" />}
+                    </span>
+                  </div>
+                  <p className="mt-1 text-[11px] leading-snug text-slate-500 line-clamp-2">
+                    {profile.description}
+                  </p>
+                </button>
+              );
+            })}
+          </div>
+          <p className="mt-1.5 text-[11px] text-slate-500">
+            Menu &amp; istilah otomatis disesuaikan dengan bidang usaha. Dapat diubah kapan saja di
+            Pengaturan Toko.
+          </p>
+        </div>
+
+        <div>
           <label htmlFor="storeName" className="block text-xs font-semibold text-slate-700 mb-1.5">
             Nama Toko / Usaha <span className="text-red-500">*</span>
           </label>
@@ -219,7 +294,7 @@ export default function OnboardingPage() {
               autoFocus
               value={storeName}
               onChange={(e) => setStoreName(e.target.value)}
-              placeholder="Contoh: Kopi Nusantara / Toko Sembako Berkah"
+              placeholder={selectedProfile.storeNamePlaceholder}
               className="w-full rounded-xl border border-slate-200 bg-slate-50/40 pl-10 pr-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 hover:border-slate-300 focus:bg-white focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/15 transition-colors"
             />
           </div>
@@ -227,20 +302,20 @@ export default function OnboardingPage() {
 
         <div>
           <label
-            htmlFor="businessNote"
+            htmlFor="storeAddress"
             className="block text-xs font-semibold text-slate-700 mb-1.5"
           >
-            Jenis Usaha / Alamat Singkat{' '}
-            <span className="text-slate-400 font-normal">(opsional)</span>
+            Alamat Singkat Toko{' '}
+            <span className="text-slate-400 font-normal">(opsional · tampil di struk)</span>
           </label>
           <div className="relative">
-            <FileText className="pointer-events-none absolute left-3.5 top-3 h-4 w-4 text-slate-400" />
+            <MapPin className="pointer-events-none absolute left-3.5 top-3 h-4 w-4 text-slate-400" />
             <textarea
-              id="businessNote"
+              id="storeAddress"
               rows={2}
-              value={businessNote}
-              onChange={(e) => setBusinessNote(e.target.value)}
-              placeholder="Contoh: Kedai Kopi & Makanan Ringan — Jl. Merdeka No. 12"
+              value={storeAddress}
+              onChange={(e) => setStoreAddress(e.target.value)}
+              placeholder="Contoh: Jl. Merdeka No. 12, Kel. Sukamaju, Kota Bandung"
               className="w-full rounded-xl border border-slate-200 bg-slate-50/40 pl-10 pr-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 hover:border-slate-300 focus:bg-white focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/15 transition-colors"
             />
           </div>

@@ -224,13 +224,30 @@ export function IngredientsManager({
     <div className="space-y-5 animate-posh-in">
       {/* Info Kontekstual bila Bidang Usaha adalah Ritel / Umum */}
       {!businessProfile.showRecipesAndMaterials && (
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-xs text-slate-700">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-xs text-slate-700">
           <span>
-            Profil usaha Anda saat ini adalah <strong>{businessProfile.label}</strong> (menu Resep
-            &amp; Bahan disembunyikan dari navigasi utama). Anda tetap dapat melihat data lama atau
-            mengubah profil usaha di Pengaturan Toko.
+            Profil usaha saat ini adalah <strong>{businessProfile.label}</strong> (menu Resep &amp;
+            Bahan disembunyikan dari navigasi utama).{' '}
+            {isProduksi
+              ? 'Silakan gunakan modul Pengadaan & Distribusi atau Kartu Stok Jadi untuk operasional stok harian.'
+              : 'Anda tetap dapat melihat data lama atau mengubah profil usaha di Pengaturan Toko.'}
           </span>
-          {!isProduksi && (
+          {isProduksi ? (
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <Link
+                href="/purchases/procurement"
+                className="rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 font-semibold text-emerald-700 hover:bg-emerald-100"
+              >
+                Pengadaan &amp; Distribusi &rarr;
+              </Link>
+              <Link
+                href="/products/stock-card"
+                className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 font-semibold text-slate-700 hover:bg-slate-100"
+              >
+                Kartu Stok Jadi &rarr;
+              </Link>
+            </div>
+          ) : (
             <Link
               href="/settings"
               className="shrink-0 font-semibold text-emerald-700 hover:underline"
