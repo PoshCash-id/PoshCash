@@ -1,7 +1,8 @@
 'use client';
 
 import type { ReactNode } from 'react';
-import { Store } from 'lucide-react';
+import Image from 'next/image';
+import poshCashLogoMark from '@/app/icon.png';
 
 interface AuthMinimalBackdropProps {
   children: ReactNode;
@@ -175,8 +176,15 @@ export function AuthMinimalBackdrop({
 
         {showBrandHeader && (
           <div className="text-center mb-7">
-            <div className="inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-600 text-white shadow-[0_6px_16px_rgba(5,150,105,0.22)] mb-3.5">
-              <Store className="h-6 w-6" />
+            <div className="inline-flex h-14 w-14 items-center justify-center rounded-2xl bg-white border border-emerald-100/90 p-2 shadow-[0_8px_20px_rgba(5,150,105,0.12)] mb-3.5">
+              <Image
+                src={poshCashLogoMark}
+                alt="PoshCash"
+                width={40}
+                height={40}
+                priority
+                className="h-9 w-9 object-contain"
+              />
             </div>
             <div className="flex items-center justify-center gap-1.5 mb-1">
               <span className="text-[11px] font-semibold uppercase tracking-[0.16em] text-emerald-700/80">

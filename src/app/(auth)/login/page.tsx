@@ -180,9 +180,6 @@ export default function LoginPage() {
             Daftar Sekarang
           </Link>
         </p>
-        <p className="mt-2 text-[11px] text-slate-400">
-          Otomatis diarahkan sesuai peran akun (Owner, Kasir, atau Produksi).
-        </p>
       </div>
     </AuthMinimalBackdrop>
   );
