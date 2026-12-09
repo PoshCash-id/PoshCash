@@ -170,6 +170,7 @@ export function StoreSettingsManager({
       const json = (await res.json().catch(() => ({}))) as {
         ok?: boolean;
         store?: Store;
+        businessTypeStorageMode?: 'supabase' | 'cookie_fallback';
         warning?: string;
         error?: string;
       };
@@ -195,11 +196,17 @@ export function StoreSettingsManager({
       setServiceChargeRate(String(Number(json.store.service_charge_rate ?? 0)));
       setChargeFeeToCustomer(Boolean(json.store.charge_fee_to_customer ?? false));
 
+      const fallbackNotice =
+        json.businessTypeStorageMode === 'cookie_fallback'
+          ? 'Profil utama tersimpan, namun bidang usaha masih memakai cookie browser karena kolom stores.business_type belum aktif di database. Jalankan migrasi 020_business_profile_and_customization_requests.sql di Supabase SQL Editor.'
+          : null;
+
       setFeedback({
         type: 'success',
         text:
           json.warning ||
-          'Identitas merchant & standar cetakan berhasil disimpan. Sidebar dan seluruh cetakan telah diperbarui.',
+          fallbackNotice ||
+          'Identitas merchant & profil bidang usaha berhasil disimpan ke database. Sidebar dan seluruh cetakan telah diperbarui.',
       });
 
       // Segarkan Server Components (termasuk nama toko di DashboardShell sidebar/header) tanpa relogin

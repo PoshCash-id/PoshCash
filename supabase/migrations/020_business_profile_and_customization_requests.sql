@@ -49,3 +49,5 @@ CREATE POLICY "biz_custom_req_owner_update"
     TO authenticated
     USING (public.get_user_store_role(store_id)::text IN ('owner', 'admin'))
     WITH CHECK (public.get_user_store_role(store_id)::text IN ('owner', 'admin'));
+
+NOTIFY pgrst, 'reload schema';

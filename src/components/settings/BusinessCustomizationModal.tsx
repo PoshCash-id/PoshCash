@@ -75,6 +75,9 @@ export function BusinessCustomizationModal({
   const [contactPhone, setContactPhone] = useState('');
 
   const [history, setHistory] = useState<BusinessCustomizationRequest[]>([]);
+  const [historyStorageMode, setHistoryStorageMode] = useState<
+    'loading' | 'supabase' | 'local_fallback'
+  >('loading');
   const [showHistory, setShowHistory] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [copiedMsg, setCopiedMsg] = useState(false);
@@ -119,27 +122,35 @@ export function BusinessCustomizationModal({
 
     let cancelled = false;
     async function loadHistory() {
-      const localItems = readStoreCollection<BusinessCustomizationRequest>(
-        storeId,
-        LOCAL_STORAGE_KEY,
-        []
-      );
-      if (!cancelled) setHistory(localItems);
-
+      setHistoryStorageMode('loading');
       try {
         const res = await fetch(
           `/api/store/customization-request?store_id=${encodeURIComponent(storeId)}`,
-          { credentials: 'same-origin' }
+          { credentials: 'same-origin', cache: 'no-store' }
         );
         const json = (await res.json().catch(() => ({}))) as {
           storageMode?: 'supabase' | 'local_fallback';
           requests?: BusinessCustomizationRequest[];
         };
-        if (!cancelled && res.ok && json.storageMode === 'supabase' && json.requests) {
+        if (cancelled) return;
+        if (res.ok && json.storageMode === 'supabase' && Array.isArray(json.requests)) {
           setHistory(json.requests);
+          setHistoryStorageMode('supabase');
+          // Sinkronkan cache lokal agar tidak menyimpan sisa data local_fallback lama
+          writeStoreCollection(storeId, LOCAL_STORAGE_KEY, json.requests);
+          return;
         }
       } catch {
-        // Tetap gunakan data lokal jika offline
+        // Fallback baca cache lokal jika jaringan bermasalah
+      }
+      if (!cancelled) {
+        const localItems = readStoreCollection<BusinessCustomizationRequest>(
+          storeId,
+          LOCAL_STORAGE_KEY,
+          []
+        );
+        setHistory(localItems);
+        setHistoryStorageMode('local_fallback');
       }
     }
     void loadHistory();
@@ -266,9 +277,8 @@ export function BusinessCustomizationModal({
       const mode = json.storageMode ?? 'local_fallback';
       const nextHistory = [record, ...history.filter((h) => h.id !== record.id)].slice(0, 20);
       setHistory(nextHistory);
-      if (mode === 'local_fallback') {
-        writeStoreCollection(storeId, LOCAL_STORAGE_KEY, nextHistory);
-      }
+      setHistoryStorageMode(mode);
+      writeStoreCollection(storeId, LOCAL_STORAGE_KEY, nextHistory);
 
       const waParams = {
         storeName,
@@ -411,16 +421,29 @@ export function BusinessCustomizationModal({
 
           {showHistory ? (
             <div className="space-y-2.5">
+              <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500">
+                <span>Riwayat permintaan khusus toko ini</span>
+                {historyStorageMode === 'supabase' ? (
+                  <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 font-semibold text-emerald-700">
+                    Tersimpan di Database
+                  </span>
+                ) : historyStorageMode === 'local_fallback' ? (
+                  <span className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 font-semibold text-amber-800">
+                    Cache Lokal Browser
+                  </span>
+                ) : null}
+              </div>
               {history.map((item) => {
                 const statusMeta =
                   REQUEST_STATUS_META[item.status] ?? REQUEST_STATUS_META.submitted;
+                const safeNeeds = Array.isArray(item.requested_needs) ? item.requested_needs : [];
                 const resendWaUrl = buildBusinessCustomizationWhatsAppUrl({
                   storeName,
                   storeId,
                   userEmail: item.created_by_email || userEmail,
                   currentBusinessLabel: getBusinessProfile(item.current_business_type).label,
                   targetBusiness: item.target_business_type,
-                  needs: item.requested_needs ?? [],
+                  needs: safeNeeds,
                   notes: item.notes ?? '',
                   contactPhone: item.contact_phone ?? undefined,
                 });
@@ -445,9 +468,9 @@ export function BusinessCustomizationModal({
                         {formatDateTimeWIB(item.created_at)}
                       </span>
                     </div>
-                    {item.requested_needs.length > 0 && (
+                    {safeNeeds.length > 0 && (
                       <div className="flex flex-wrap gap-1">
-                        {item.requested_needs.map((need) => (
+                        {safeNeeds.map((need) => (
                           <span
                             key={need}
                             className="rounded-md bg-emerald-50 border border-emerald-100 px-2 py-0.5 text-[10px] font-medium text-emerald-800"

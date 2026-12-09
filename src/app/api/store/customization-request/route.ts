@@ -8,7 +8,9 @@ function isTableMissing(err: { code?: string; message?: string } | null): boolea
   return (
     err.code === '42P01' ||
     err.code === 'PGRST205' ||
-    /does not exist|schema cache/i.test(err.message ?? '')
+    /relation .*business_customization_requests.* does not exist|could not find the table .*business_customization_requests.* in the schema cache/i.test(
+      err.message ?? ''
+    )
   );
 }
 

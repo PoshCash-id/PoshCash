@@ -30,7 +30,9 @@ function isMissingColumnError(err: { code?: string; message?: string } | null): 
   return (
     err.code === '42703' ||
     err.code === 'PGRST204' ||
-    /column .*business_type.* does not exist|schema cache/i.test(err.message ?? '')
+    /column .*business_type.* does not exist|could not find the 'business_type' column.*schema cache/i.test(
+      err.message ?? ''
+    )
   );
 }
 
