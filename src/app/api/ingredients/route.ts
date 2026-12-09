@@ -17,21 +17,8 @@ interface CreateIngredientBody {
 export async function GET(request: Request) {
   try {
     const supabase = await createClient();
-    const {
-      data: { user },
-      error: authError,
-    } = await supabase.auth.getUser();
-
-    if (authError || !user) {
-      return NextResponse.json({ error: 'Sesi login berakhir.' }, { status: 401 });
-    }
-
     const { searchParams } = new URL(request.url);
     const storeId = (searchParams.get('store_id') ?? '').trim();
-
-    if (!storeId) {
-      return NextResponse.json({ error: 'Parameter store_id wajib diisi.' }, { status: 400 });
-    }
 
     const auth = await requireApiRole(supabase, storeId, ['owner', 'produksi']);
     if (!auth.ok) return auth.response;
@@ -57,15 +44,6 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   try {
     const supabase = await createClient();
-    const {
-      data: { user },
-      error: authError,
-    } = await supabase.auth.getUser();
-
-    if (authError || !user) {
-      return NextResponse.json({ error: 'Sesi login berakhir.' }, { status: 401 });
-    }
-
     const body = (await request.json().catch(() => ({}))) as CreateIngredientBody;
     const storeId = (body.store_id ?? '').trim();
     const name = (body.name ?? '').trim();
@@ -77,9 +55,8 @@ export async function POST(request: Request) {
     const unitCost = Math.max(0, Number(body.unit_cost ?? 0) || 0);
     const minStock = Math.max(0, Number(body.min_stock ?? 0) || 0);
 
-    if (!storeId) {
-      return NextResponse.json({ error: 'ID toko wajib diisi.' }, { status: 400 });
-    }
+    const auth = await requireApiRole(supabase, storeId, ['owner', 'produksi']);
+    if (!auth.ok) return auth.response;
     if (!name) {
       return NextResponse.json({ error: 'Nama bahan baku wajib diisi.' }, { status: 400 });
     }
@@ -128,7 +105,7 @@ export async function POST(request: Request) {
         reference_type: 'initial',
         reference_id: null,
         notes: 'Stok awal bahan baku baru',
-        created_by: user.id,
+        created_by: auth.userId,
       });
     }
 

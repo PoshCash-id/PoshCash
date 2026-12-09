@@ -91,12 +91,13 @@ export const getActiveStoreContext = cache(async (): Promise<ActiveStoreContext>
   } else {
     resolvedBusinessType = normalizeBusinessType(resolvedBusinessType);
   }
+  const canonicalRole = normalizeRole(activeMembership.role);
   const storeWithBusinessType: Store = {
     ...store,
     business_type: resolvedBusinessType,
+    // Cegah kebocoran webhook_secret toko ke RSC payload/browser peran non-owner (kasir/produksi)
+    webhook_secret: canonicalRole === 'owner' ? store.webhook_secret : null,
   };
-
-  const canonicalRole = normalizeRole(activeMembership.role);
   const metadataName =
     typeof user.user_metadata?.full_name === 'string'
       ? user.user_metadata.full_name

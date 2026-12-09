@@ -19,20 +19,8 @@ function toWibEndIso(dateStr: string): string | null {
 export async function GET(request: Request) {
   try {
     const supabase = await createClient();
-    const {
-      data: { user },
-      error: authError,
-    } = await supabase.auth.getUser();
-
-    if (authError || !user) {
-      return NextResponse.json(
-        { error: 'Sesi login berakhir. Silakan login kembali.' },
-        { status: 401 }
-      );
-    }
-
     const { searchParams } = new URL(request.url);
-    const storeId = searchParams.get('store_id') ?? '';
+    const storeId = (searchParams.get('store_id') ?? '').trim();
 
     const auth = await requireApiRole(supabase, storeId, ['owner', 'kasir']);
     if (!auth.ok) return auth.response;

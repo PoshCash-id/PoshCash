@@ -3,12 +3,18 @@ import { createClient } from '@/lib/supabase/server';
 import { requireApiRole } from '@/lib/api-auth';
 import { resolveMemberDisplayName } from '@/lib/staff-name';
 
+const UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export async function GET(
   _request: Request,
   context: { params: Promise<{ id: string }> }
 ) {
   try {
     const { id } = await context.params;
+    if (!UUID_REGEX.test((id ?? '').trim())) {
+      return NextResponse.json({ error: 'ID nota pembelian tidak valid.' }, { status: 400 });
+    }
     const supabase = await createClient();
 
     const {

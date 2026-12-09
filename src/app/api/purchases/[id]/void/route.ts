@@ -7,30 +7,23 @@ interface VoidPurchaseBody {
   void_reason?: string;
 }
 
+const UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export async function POST(
   request: Request,
   context: { params: Promise<{ id: string }> }
 ) {
   try {
     const { id } = await context.params;
-    const supabase = await createClient();
-
-    const {
-      data: { user },
-      error: authError,
-    } = await supabase.auth.getUser();
-
-    if (authError || !user) {
-      return NextResponse.json({ error: 'Sesi login berakhir.' }, { status: 401 });
+    if (!UUID_REGEX.test((id ?? '').trim())) {
+      return NextResponse.json({ error: 'ID nota pembelian tidak valid.' }, { status: 400 });
     }
+    const supabase = await createClient();
 
     const body = (await request.json().catch(() => ({}))) as VoidPurchaseBody;
     const storeId = (body.store_id ?? '').trim();
     const voidReason = (body.void_reason ?? '').trim();
-
-    if (!storeId) {
-      return NextResponse.json({ error: 'ID toko wajib diisi.' }, { status: 400 });
-    }
 
     const auth = await requireApiRole(supabase, storeId, ['owner']);
     if (!auth.ok) return auth.response;

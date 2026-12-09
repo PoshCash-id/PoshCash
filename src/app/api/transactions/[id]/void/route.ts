@@ -7,12 +7,21 @@ interface VoidRequestBody {
   void_reason?: string;
 }
 
+const UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export async function POST(
   request: Request,
   context: { params: Promise<{ id: string }> }
 ) {
   try {
     const { id } = await context.params;
+    if (!UUID_REGEX.test((id ?? '').trim())) {
+      return NextResponse.json(
+        { error: 'ID transaksi tidak valid.', code: 'VALIDATION_ERROR' },
+        { status: 400 }
+      );
+    }
     const supabase = await createClient();
 
     const body = (await request.json().catch(() => ({}))) as VoidRequestBody;

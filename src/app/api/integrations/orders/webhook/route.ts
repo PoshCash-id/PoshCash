@@ -1,8 +1,16 @@
 import { NextResponse } from 'next/server';
+import { timingSafeEqual } from 'node:crypto';
 import { createClient as createSupabaseClient } from '@supabase/supabase-js';
 import { evaluateStoreAccess } from '@/lib/subscription';
 import { SUBSCRIPTION_LOCKED_ERROR } from '@/lib/api-auth';
 import type { Database, IngestWebhookResult, OnlineOrderItem } from '@/types/database';
+
+function isConstantTimeEqual(a: string, b: string): boolean {
+  const bufA = Buffer.from(a, 'utf8');
+  const bufB = Buffer.from(b, 'utf8');
+  if (bufA.length !== bufB.length) return false;
+  return timingSafeEqual(bufA, bufB);
+}
 
 interface WebhookOrderBody {
   store_id?: string;
@@ -89,7 +97,8 @@ export async function POST(request: Request) {
       auth: { autoRefreshToken: false, persistSession: false },
     });
 
-    // Jika service role tersedia, pastikan toko masih memiliki langganan/trial aktif sebelum menerima webhook
+    // Jika service role tersedia, validasi secret secara timing-safe TERLEBIH DAHULU
+    // sebelum mengecek status langganan agar tidak memunculkan subscription status oracle pra-autentikasi.
     if (process.env.SUPABASE_SERVICE_ROLE_KEY) {
       const { data: storeRow } = await supabase
         .from('stores')
@@ -97,16 +106,28 @@ export async function POST(request: Request) {
         .eq('id', storeId)
         .maybeSingle();
 
-      if (storeRow) {
-        const access = evaluateStoreAccess(storeRow);
-        if (!access.isValid) {
-          return NextResponse.json(
-            { error: SUBSCRIPTION_LOCKED_ERROR, code: 'SUBSCRIPTION_EXPIRED' },
-            { status: 403 }
-          );
-        }
+      const expectedSecret = (storeRow?.webhook_secret ?? '').trim();
+      if (!storeRow || !expectedSecret || !isConstantTimeEqual(secret, expectedSecret)) {
+        return NextResponse.json(
+          { error: 'Unauthorized: webhook secret tidak valid untuk toko ini.' },
+          { status: 401 }
+        );
+      }
+
+      const access = evaluateStoreAccess(storeRow);
+      if (!access.isValid) {
+        return NextResponse.json(
+          { error: SUBSCRIPTION_LOCKED_ERROR, code: 'SUBSCRIPTION_EXPIRED' },
+          { status: 403 }
+        );
       }
     }
+
+    // Hapus field secret dari raw_payload sebelum disimpan ke database agar tidak pernah bocor ke klien
+    const sanitizedRawPayload: Record<string, unknown> = {
+      ...(body as unknown as Record<string, unknown>),
+    };
+    delete sanitizedRawPayload.secret;
 
     const { data, error } = await supabase.rpc('ingest_online_order_via_webhook', {
       p_store_id: storeId,
@@ -123,7 +144,7 @@ export async function POST(request: Request) {
       p_discount_amount: Math.max(0, Number(body.discount_amount ?? 0) || 0),
       p_delivery_fee: Math.max(0, Number(body.delivery_fee ?? 0) || 0),
       p_platform_commission: Math.max(0, Number(body.platform_commission ?? 0) || 0),
-      p_raw_payload: body as unknown as Record<string, unknown>,
+      p_raw_payload: sanitizedRawPayload,
     });
 
     if (error) {

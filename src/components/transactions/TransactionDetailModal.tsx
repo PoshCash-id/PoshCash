@@ -373,8 +373,8 @@ export function TransactionDetailModal({
               </div>
             )}
 
-            {/* Internal Margin Info (hidden on print) */}
-            {!loading && items.length > 0 && (
+            {/* Internal Margin Info (khusus Owner/Admin, disembunyikan saat cetak & untuk Kasir) */}
+            {canVoid && !loading && items.length > 0 && (
               <div className="rounded-xl bg-slate-50 border border-slate-200 px-3.5 py-2.5 text-[11px] text-slate-600 flex items-center justify-between print:hidden">
                 <span>Info Internal &bull; HPP: {formatRupiah(totalCogs)}</span>
                 <span className="font-semibold text-emerald-700">
@@ -589,7 +589,7 @@ export function TransactionDetailModal({
               </div>
             )}
 
-            {!loading && items.length > 0 && (
+            {canVoid && !loading && items.length > 0 && (
               <div className="rounded-xl bg-slate-50 border border-slate-200 px-3.5 py-2.5 text-[11px] text-slate-600 flex items-center justify-between print:hidden">
                 <span>Info Internal &bull; HPP: {formatRupiah(totalCogs)}</span>
                 <span className="font-semibold text-emerald-700">

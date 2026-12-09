@@ -29,13 +29,21 @@ export default async function OnlineOrdersPage() {
       ? 'Tabel online_orders belum tersedia. Silakan jalankan migrasi 017_online_orders_and_webhooks.sql di Supabase SQL Editor.'
       : anyErr?.message ?? null;
 
+  const safeOrders = ((orders ?? []) as OnlineOrder[]).map((ord) => ({
+    ...ord,
+    raw_payload: null,
+  }));
+  const safeProducts = ((products ?? []) as Product[]).map((p) =>
+    role === 'owner' ? p : { ...p, cost_price: 0 }
+  );
+
   return (
     <OnlineOrdersManager
       store={store}
       role={role}
       cashierName={displayName}
-      initialOrders={(orders ?? []) as OnlineOrder[]}
-      initialProducts={(products ?? []) as Product[]}
+      initialOrders={safeOrders}
+      initialProducts={safeProducts}
       initialError={initialError}
     />
   );

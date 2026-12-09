@@ -76,8 +76,14 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: msg }, { status: 400 });
     }
 
+    // Jangan kirim raw_payload mentah ke klien untuk mencegah eksposur payload/secret historis
+    const safeOrders = ((orders ?? []) as OnlineOrder[]).map((ord) => ({
+      ...ord,
+      raw_payload: null,
+    }));
+
     return NextResponse.json({
-      orders: (orders ?? []) as OnlineOrder[],
+      orders: safeOrders,
       incomingCount: incomingCount ?? 0,
     });
   } catch (err) {

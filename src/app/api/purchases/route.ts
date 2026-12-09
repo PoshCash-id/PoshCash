@@ -31,15 +31,6 @@ interface CreatePurchaseBody {
 export async function GET(request: Request) {
   try {
     const supabase = await createClient();
-    const {
-      data: { user },
-      error: authError,
-    } = await supabase.auth.getUser();
-
-    if (authError || !user) {
-      return NextResponse.json({ error: 'Sesi login berakhir.' }, { status: 401 });
-    }
-
     const { searchParams } = new URL(request.url);
     const storeId = (searchParams.get('store_id') ?? '').trim();
 
@@ -150,15 +141,6 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   try {
     const supabase = await createClient();
-    const {
-      data: { user },
-      error: authError,
-    } = await supabase.auth.getUser();
-
-    if (authError || !user) {
-      return NextResponse.json({ error: 'Sesi login berakhir.' }, { status: 401 });
-    }
-
     const body = (await request.json().catch(() => ({}))) as CreatePurchaseBody;
     const storeId = (body.store_id ?? '').trim();
     const supplierId = (body.supplier_id ?? '').trim();
@@ -167,8 +149,11 @@ export async function POST(request: Request) {
     const paymentMethod = body.payment_method ?? 'transfer';
     const items = body.items ?? [];
 
-    if (!storeId || !supplierId) {
-      return NextResponse.json({ error: 'Toko dan supplier wajib dipilih.' }, { status: 400 });
+    const auth = await requireApiRole(supabase, storeId, ['owner']);
+    if (!auth.ok) return auth.response;
+
+    if (!supplierId) {
+      return NextResponse.json({ error: 'Supplier wajib dipilih.' }, { status: 400 });
     }
     if (!isValidDate(purchaseDate)) {
       return NextResponse.json({ error: 'Tanggal pembelian tidak valid.' }, { status: 400 });

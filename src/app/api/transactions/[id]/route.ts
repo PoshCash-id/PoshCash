@@ -3,12 +3,18 @@ import { createClient } from '@/lib/supabase/server';
 import { requireApiRole } from '@/lib/api-auth';
 import { formatStaffName, resolveMemberDisplayName } from '@/lib/staff-name';
 
+const UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export async function GET(
   _request: Request,
   context: { params: Promise<{ id: string }> }
 ) {
   try {
     const { id } = await context.params;
+    if (!UUID_REGEX.test((id ?? '').trim())) {
+      return NextResponse.json({ error: 'ID transaksi tidak valid.' }, { status: 400 });
+    }
     const supabase = await createClient();
 
     const {
@@ -110,9 +116,20 @@ export async function GET(
           : 'Owner / Admin';
     }
 
+    // Sembunyikan data HPP/COGS pada rincian item jika peran bukan owner
+    const safeItems = (items ?? []).map((item) =>
+      auth.role === 'owner'
+        ? item
+        : {
+            ...item,
+            unit_cost: 0,
+            line_cogs: 0,
+          }
+    );
+
     return NextResponse.json({
       transaction,
-      items: items ?? [],
+      items: safeItems,
       cashier_name: cashierName,
       voided_by_name: voidedByName,
     });

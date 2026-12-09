@@ -71,6 +71,7 @@ export async function GET(request: Request) {
       store: {
         ...rawStore,
         business_type: normalizeBusinessType(resolvedBusinessType),
+        webhook_secret: auth.role === 'owner' ? rawStore.webhook_secret : null,
       } as Store,
     });
   } catch (err) {

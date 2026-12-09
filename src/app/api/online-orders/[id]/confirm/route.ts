@@ -46,7 +46,22 @@ export async function POST(
     }
 
     const result = data as ConfirmOnlineOrderResult;
-    return NextResponse.json({ ok: true, order: result.order, receipt: result.receipt });
+    const safeOrder = result.order ? { ...result.order, raw_payload: null } : result.order;
+    const safeReceipt =
+      auth.role === 'owner' || !result.receipt
+        ? result.receipt
+        : {
+            ...result.receipt,
+            items: Array.isArray(result.receipt.items)
+              ? result.receipt.items.map((it) => ({
+                  ...it,
+                  unit_cost: 0,
+                  line_cogs: 0,
+                }))
+              : result.receipt.items,
+          };
+
+    return NextResponse.json({ ok: true, order: safeOrder, receipt: safeReceipt });
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Terjadi kesalahan server.';
     return NextResponse.json({ error: message }, { status: 500 });

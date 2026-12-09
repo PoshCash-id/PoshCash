@@ -7,6 +7,7 @@ import type { CheckoutReceiptResult, PaymentMethod, Store } from '@/types/databa
 
 interface ReceiptModalProps {
   store: Store;
+  isOwner?: boolean;
   cashierName: string;
   receipt: CheckoutReceiptResult;
   onClose: () => void;
@@ -18,7 +19,13 @@ const PAYMENT_LABEL: Record<PaymentMethod, string> = {
   transfer: 'Transfer',
 };
 
-export function ReceiptModal({ store, cashierName, receipt, onClose }: ReceiptModalProps) {
+export function ReceiptModal({
+  store,
+  isOwner = false,
+  cashierName,
+  receipt,
+  onClose,
+}: ReceiptModalProps) {
   const safeCashierName = formatStaffName(cashierName, 'Petugas Kasir');
   const totalCogs = receipt.items.reduce((acc, item) => acc + Number(item.line_cogs || 0), 0);
   const appFeeAmount = Number(receipt.app_fee_amount ?? 0);
@@ -167,13 +174,15 @@ export function ReceiptModal({ store, cashierName, receipt, onClose }: ReceiptMo
             </div>
           )}
 
-          {/* Internal Margin Info (hidden when printing customer receipt) */}
-          <div className="rounded-xl bg-slate-50 border border-slate-200 px-3.5 py-2.5 text-[11px] text-slate-600 flex items-center justify-between print:hidden">
-            <span>Info Internal &bull; Total HPP: {formatRupiah(totalCogs)}</span>
-            <span className="font-semibold text-emerald-700">
-              Laba Kotor: {formatRupiah(grossProfit)}
-            </span>
-          </div>
+          {/* Internal Margin Info (khusus Owner/Admin, disembunyikan saat cetak & untuk Kasir) */}
+          {isOwner && (
+            <div className="rounded-xl bg-slate-50 border border-slate-200 px-3.5 py-2.5 text-[11px] text-slate-600 flex items-center justify-between print:hidden">
+              <span>Info Internal &bull; Total HPP: {formatRupiah(totalCogs)}</span>
+              <span className="font-semibold text-emerald-700">
+                Laba Kotor: {formatRupiah(grossProfit)}
+              </span>
+            </div>
+          )}
 
           {/* Footer */}
           <p className="text-center text-xs text-slate-500 pt-2 border-t border-dashed border-slate-300 whitespace-pre-line">

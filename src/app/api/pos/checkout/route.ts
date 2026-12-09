@@ -96,13 +96,27 @@ export async function POST(request: Request) {
         {
           error: error.message || 'Gagal memproses checkout.',
           code: error.code,
-          details: error.details,
         },
         { status }
       );
     }
 
-    return NextResponse.json({ ok: true, receipt: data }, { status: 201 });
+    // Sembunyikan HPP/COGS dari respons checkout bila peran bukan owner
+    const receiptPayload =
+      auth.role === 'owner' || !data || typeof data !== 'object'
+        ? data
+        : {
+            ...(data as Record<string, unknown>),
+            items: Array.isArray((data as { items?: unknown[] }).items)
+              ? (data as { items: Record<string, unknown>[] }).items.map((it) => ({
+                  ...it,
+                  unit_cost: 0,
+                  line_cogs: 0,
+                }))
+              : (data as { items?: unknown }).items,
+          };
+
+    return NextResponse.json({ ok: true, receipt: receiptPayload }, { status: 201 });
   } catch (err) {
     const message =
       err instanceof Error ? err.message : 'Terjadi kesalahan server saat checkout.';

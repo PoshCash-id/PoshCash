@@ -13,21 +13,8 @@ interface CreateSupplierBody {
 export async function GET(request: Request) {
   try {
     const supabase = await createClient();
-    const {
-      data: { user },
-      error: authError,
-    } = await supabase.auth.getUser();
-
-    if (authError || !user) {
-      return NextResponse.json({ error: 'Sesi login berakhir.' }, { status: 401 });
-    }
-
     const { searchParams } = new URL(request.url);
     const storeId = (searchParams.get('store_id') ?? '').trim();
-
-    if (!storeId) {
-      return NextResponse.json({ error: 'Parameter store_id wajib diisi.' }, { status: 400 });
-    }
 
     const auth = await requireApiRole(supabase, storeId, ['owner']);
     if (!auth.ok) return auth.response;
@@ -53,22 +40,12 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   try {
     const supabase = await createClient();
-    const {
-      data: { user },
-      error: authError,
-    } = await supabase.auth.getUser();
-
-    if (authError || !user) {
-      return NextResponse.json({ error: 'Sesi login berakhir.' }, { status: 401 });
-    }
-
     const body = (await request.json().catch(() => ({}))) as CreateSupplierBody;
     const storeId = (body.store_id ?? '').trim();
     const name = (body.name ?? '').trim();
 
-    if (!storeId) {
-      return NextResponse.json({ error: 'ID toko wajib diisi.' }, { status: 400 });
-    }
+    const auth = await requireApiRole(supabase, storeId, ['owner']);
+    if (!auth.ok) return auth.response;
 
     if (!name) {
       return NextResponse.json({ error: 'Nama supplier wajib diisi.' }, { status: 400 });
