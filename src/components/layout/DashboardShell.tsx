@@ -9,9 +9,10 @@ import {
   type ReactNode,
 } from 'react';
 import Link from 'next/link';
+import Image from 'next/image';
 import { usePathname } from 'next/navigation';
+import poshCashLogoMark from '@/app/icon.png';
 import {
-  Store as StoreIcon,
   LayoutDashboard,
   ShoppingCart,
   Package,
@@ -476,8 +477,15 @@ function DashboardShellContent({
       <aside className="hidden lg:flex lg:w-64 lg:flex-col lg:fixed lg:inset-y-0 bg-white border-r border-slate-200/85 print:hidden">
         <div className="px-4 py-4 border-b border-slate-100 space-y-2.5">
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-600 text-white shadow-[0_4px_12px_rgba(5,150,105,0.18)]">
-              <StoreIcon className="h-5 w-5" />
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white border border-emerald-100/90 p-1.5 shadow-[0_4px_12px_rgba(5,150,105,0.10)]">
+              <Image
+                src={poshCashLogoMark}
+                alt="PoshCash"
+                width={28}
+                height={28}
+                priority
+                className="h-7 w-7 object-contain"
+              />
             </div>
             <div className="min-w-0 flex-1">
               <p className="truncate text-sm font-bold text-slate-900 leading-tight" title={storeName}>
@@ -565,16 +573,26 @@ function DashboardShellContent({
       {/* Mobile Top Header */}
       <header className="lg:hidden sticky top-0 z-30 flex items-center justify-between bg-white/95 backdrop-blur-sm border-b border-slate-200/85 px-4 py-2.5 print:hidden">
         <div className="flex items-center gap-2.5 min-w-0">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-600 text-white shadow-2xs">
-            <StoreIcon className="h-4 w-4" />
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white border border-emerald-100/90 p-1.5 shadow-[0_2px_8px_rgba(5,150,105,0.10)]">
+            <Image
+              src={poshCashLogoMark}
+              alt="PoshCash"
+              width={24}
+              height={24}
+              priority
+              className="h-6 w-6 object-contain"
+            />
           </div>
           <div className="min-w-0">
             <p className="truncate text-sm font-bold text-slate-900 leading-tight">{storeName}</p>
-            <div className="mt-0.5 flex items-center gap-1.5">
+            <div className="mt-0.5 flex items-center gap-1.5 flex-wrap">
               <span
                 className={`inline-flex items-center rounded border px-1.5 py-0.5 text-[10px] font-semibold leading-none ${badge.badgeClass}`}
               >
                 {badge.label}
+              </span>
+              <span className="inline-flex items-center rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10px] font-medium text-slate-600 leading-none">
+                {businessProfile.shortLabel}
               </span>
               {canonicalRole === 'owner' && isTrialStatus && (
                 <span className="text-[10px] font-medium text-amber-700 truncate">
@@ -603,16 +621,33 @@ function DashboardShellContent({
           />
           <div className="relative z-10 flex w-72 max-w-[84vw] flex-col bg-white shadow-2xl animate-posh-in">
             <div className="flex items-start justify-between gap-2 px-4 py-4 border-b border-slate-100">
-              <div className="min-w-0">
-                <p className="truncate text-sm font-bold text-slate-900">{storeName}</p>
-                <p className="truncate text-xs font-medium text-slate-600 mt-0.5">
-                  {formatStaffName(displayName || userEmail, badge.label)}
-                </p>
-                <span
-                  className={`mt-1.5 inline-flex items-center rounded-md border px-2 py-0.5 text-[10px] font-semibold ${badge.badgeClass}`}
-                >
-                  {badge.label}
-                </span>
+              <div className="flex items-start gap-2.5 min-w-0">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white border border-emerald-100/90 p-1.5 shadow-[0_4px_12px_rgba(5,150,105,0.10)] mt-0.5">
+                  <Image
+                    src={poshCashLogoMark}
+                    alt="PoshCash"
+                    width={28}
+                    height={28}
+                    priority
+                    className="h-7 w-7 object-contain"
+                  />
+                </div>
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-bold text-slate-900">{storeName}</p>
+                  <p className="truncate text-xs font-medium text-slate-600 mt-0.5">
+                    {formatStaffName(displayName || userEmail, badge.label)}
+                  </p>
+                  <div className="mt-1.5 flex items-center gap-1.5 flex-wrap">
+                    <span
+                      className={`inline-flex items-center rounded-md border px-2 py-0.5 text-[10px] font-semibold leading-none ${badge.badgeClass}`}
+                    >
+                      {badge.label}
+                    </span>
+                    <span className="inline-flex items-center rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10px] font-medium text-slate-600 leading-none">
+                      {businessProfile.shortLabel}
+                    </span>
+                  </div>
+                </div>
               </div>
               <button
                 type="button"
